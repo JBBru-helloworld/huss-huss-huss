@@ -1,7 +1,7 @@
 // Attack + happy-path checks against a running `wrangler dev` (default http://127.0.0.1:8787).
 // Each check uses its own fake client IP (CF-Connecting-IP) so rate limits don't interfere;
 // Cloudflare overwrites that header in production, so it can't be spoofed there.
-// Usage: node scripts/api-attack-test.mjs [baseUrl]
+// Usage: node scripts/api-attack.mjs [baseUrl] [origin]
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:8787";
 // wrangler dev presents requests to the Worker as coming from the route host, so locally the
