@@ -2,7 +2,15 @@
 
 A webcam toy: karate-chop down, hear a *huss*. Hand tracking runs in your browser, and your camera never leaves your device. Play 30-second rounds and post your score to the all-time leaderboard.
 
-Live at https://huss.jbbru.com
+**Play it at [huss.jbbru.com](https://huss.jbbru.com)**
+
+<p align="center">
+  <img src="docs/screenshot-desktop.png" alt="Huss Huss Huss on desktop: a night-time skyline, the camera window, the rep counter and the all-time leaderboard with country flags" width="74%">
+  &nbsp;
+  <img src="docs/screenshot-phone.png" alt="Huss Huss Huss on a phone" width="20%">
+</p>
+
+<sub>Leaderboard names in the screenshot are examples.</sub>
 
 ## How it's built
 
