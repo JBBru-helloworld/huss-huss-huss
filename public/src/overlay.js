@@ -91,17 +91,20 @@ export function createOverlay(canvas, video) {
           ctx.fill();
         }
 
-        // box
+        // box: dashed until the hand is in chop pose (pinky edge down), solid once it is
+        const solid = hand.chop || flashing;
         ctx.lineJoin = "round";
+        ctx.setLineDash(solid ? [] : [8, 7]);
         ctx.strokeStyle = BLOCK;
-        ctx.lineWidth = (flashing ? 6 : 2) + 3;
+        ctx.lineWidth = (flashing ? 6 : solid ? 3 : 2) + 3;
         ctx.strokeRect(b.x, b.y, b.w, b.h);
-        ctx.strokeStyle = SODIUM;
-        ctx.lineWidth = flashing ? 6 : 2;
+        ctx.strokeStyle = solid ? SODIUM : "rgba(255,166,43,0.7)";
+        ctx.lineWidth = flashing ? 6 : solid ? 3 : 2;
         ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.setLineDash([]);
 
         // label tab
-        const label = `${hand.side} hand`;
+        const label = hand.chop ? `${hand.side} hand, chop ready` : `${hand.side} hand`;
         ctx.font = '600 13px "Instrument Sans", system-ui, sans-serif';
         const tw = ctx.measureText(label).width + 14;
         const ty = Math.max(0, b.y - 22);

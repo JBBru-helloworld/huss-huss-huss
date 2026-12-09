@@ -6,6 +6,7 @@ A fun, public toy based on the viral "Huss Huss Huss" meme (Nov 2026; @larpniver
 **Decisions Joshua made**
 - **Either hand** triggers a huss. Alternating left-right goes huss-huss-huss. Both hands together count as **one**.
 - The 6 huss sounds **play in order**, then loop.
+- **The gesture is a flat karate chop** (decided after the first build): fingers together, the hand edge-on, the **pinky edge leading downward**. A palm-down slap or a wave must not count. Detection: `edgeScore` is the downward share of the index-knuckle (5) → pinky-knuckle (17) direction, using aspect-corrected image landmarks with z. A slash fires only if its average score over the slash is ≥ `minEdge` (0.5). The hand box is dashed until the hand is in chop pose, then solid ("chop ready").
 - Look: **"Night town."** It has its own loud identity, with a small credit linking back to jbbru.com.
 - Extras: a **rep counter + best score**, a **short how-to + privacy note**, a **link back to jbbru.com**, and a **share/screenshot button**.
 - **Toy first (this plan), leaderboard second.** Phase 2 will add 30-second rounds ranked by most hisses, on Cloudflare D1 (recommended: never pauses, same account; Supabase's free tier pauses idle projects). Phase 1 leaves a seam for it but builds no database.

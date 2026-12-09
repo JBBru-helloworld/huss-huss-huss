@@ -1,4 +1,4 @@
-import { createSlashDetector, trackPoint } from "./slash.js";
+import { createSlashDetector, trackPoint, edgeScore } from "./slash.js";
 import { createAudio } from "./audio.js";
 import { createOverlay } from "./overlay.js";
 import { createScore } from "./score.js";
@@ -144,9 +144,14 @@ function loop() {
   const t = performance.now();
   if (els.video.readyState >= 2 && els.video.currentTime !== lastVideoTime) {
     lastVideoTime = els.video.currentTime;
-    const hands = tracker.detect(els.video, t).map((h) => ({ ...h, track: trackPoint(h.points) }));
+    const hands = tracker.detect(els.video, t).map((h) => {
+      // undo the frame's aspect squash so the knuckle direction is measured in true proportions
+      const aspect = els.video.videoWidth / els.video.videoHeight || 16 / 9;
+      const edge = edgeScore(h.points.map((p) => ({ x: p.x * aspect, y: p.y, z: p.z * aspect })));
+      return { ...h, track: trackPoint(h.points), edge, chop: edge >= detector.minEdge };
+    });
 
-    const fired = detector.update(hands.map((h) => ({ side: h.side, ...h.track })), t);
+    const fired = detector.update(hands.map((h) => ({ side: h.side, edge: h.edge, ...h.track })), t);
     for (const f of fired) {
       const hand = hands.find((h) => h.side === f.side);
       huss(hand, t);
@@ -196,7 +201,7 @@ function renderDebug() {
   for (const [side, m] of Object.entries(d)) {
     if (!m) continue;
     lines.push(
-      `${side.padEnd(5)} drop ${m.drop.toFixed(2)}/${m.minDrop.toFixed(2)}  speed ${m.speed.toFixed(2)}/${m.minSpeed.toFixed(2)}  ${m.armed ? "armed" : "cooling"}`,
+      `${side.padEnd(5)} chop ${m.pose.toFixed(2)} (avg ${m.edge.toFixed(2)}/${m.minEdge.toFixed(2)})  drop ${m.drop.toFixed(2)}/${m.minDrop.toFixed(2)}  speed ${m.speed.toFixed(2)}/${m.minSpeed.toFixed(2)}  ${m.armed ? "armed" : "cooling"}`,
     );
   }
   els.debug.textContent = lines.join("\n");

@@ -31,7 +31,8 @@ export async function createTracker() {
       const r = landmarker.detectForVideo(video, tMs);
       return r.landmarks.map((points, i) => ({
         side: r.handedness[i]?.[0]?.categoryName === "Left" ? "right" : "left",
-        points: points.map((p) => ({ x: 1 - p.x, y: p.y })),
+        // z is depth on roughly the same scale as x; used by the chop-pose check
+        points: points.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })),
       }));
     },
   };
