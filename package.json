@@ -10,7 +10,9 @@
     "deploy": "wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply huss-board --local",
     "db:migrate:remote": "wrangler d1 migrations apply huss-board --remote",
-    "api:test": "node scripts/api-attack.mjs"
+    "api:test": "node scripts/api-attack.mjs",
+    "board:top": "node scripts/board.mjs top",
+    "board:remove": "node scripts/board.mjs remove"
   },
   "devDependencies": {
     "@mediapipe/tasks-vision": "^1.3.0",
