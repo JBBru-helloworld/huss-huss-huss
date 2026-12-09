@@ -1,13 +1,32 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Static site: Workers serves ./public directly, no worker script.
+  // Static site + a small API. The Worker script only runs for /api/*; every other request is
+  // served straight from ./public.
   "name": "huss",
+  "main": "worker/index.js",
   "compatibility_date": "2026-10-19",
   "workers_dev": true,
   "preview_urls": false,
   "assets": {
     "directory": "./public",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
-  "routes": [{ "pattern": "huss.jbbru.com", "custom_domain": true }]
+  "routes": [{ "pattern": "huss.jbbru.com", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "huss-board",
+      "database_id": "e69d3704-2804-4c67-9637-c2047e2578db",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Per-visitor limits. The key is a hash of the client IP, used in memory only and never stored.
+  "ratelimits": [
+    { "name": "ROUND_LIMIT", "namespace_id": "2101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "SCORE_LIMIT", "namespace_id": "2102", "simple": { "limit": 6, "period": 60 } },
+    { "name": "BOARD_LIMIT", "namespace_id": "2103", "simple": { "limit": 60, "period": 60 } }
+  ]
+  // Secret (not in this file): TICKET_SECRET, set with `wrangler secret put TICKET_SECRET`.
 }
