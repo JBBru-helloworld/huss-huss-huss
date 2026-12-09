@@ -8,5 +8,9 @@
     "vendor": "sh scripts/vendor.sh",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@mediapipe/tasks-vision": "^1.3.0",
+    "wrangler": "^4.172.1"
   }
 }

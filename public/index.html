@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Huss Huss Huss</title>
+  <meta name="description" content="Everyone in this town is out partying. Except you. A webcam toy: slash your arm down, hear a huss.">
+  <meta name="theme-color" content="#17153A">
+  <meta property="og:title" content="Huss Huss Huss">
+  <meta property="og:description" content="Everyone in this town is out partying. Except you. Slash down, hear a huss.">
+  <meta property="og:image" content="https://huss.jbbru.com/og.png">
+  <meta property="og:url" content="https://huss.jbbru.com/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/bowlby-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/src/app.js"></script>
+</head>
+<body>
+  <div class="town" aria-hidden="true">
+    <svg id="skyline" class="skyline" preserveAspectRatio="xMidYMax slice"></svg>
+  </div>
+
+  <main class="stage">
+    <header class="masthead">
+      <h1 class="title">Huss Huss Huss</h1>
+      <p class="lede">Everyone in this town is out partying. Except you.</p>
+    </header>
+
+    <section class="window-wrap" aria-label="Your camera">
+      <div class="window" id="window" data-state="idle">
+        <video id="video" class="video" playsinline muted></video>
+        <canvas id="overlay" class="overlay"></canvas>
+        <div id="stamps" class="stamps" aria-hidden="true"></div>
+
+        <div class="room" id="room">
+          <p class="room-line" id="room-line">Your window is dark.</p>
+          <button class="btn btn-primary" id="start" type="button">Start training</button>
+          <p class="room-note" id="room-note">Uses your camera. Nothing leaves this device.</p>
+        </div>
+
+        <p class="hint" id="hint" hidden>Step back until your hands are in the window.</p>
+        <pre class="debug" id="debug" hidden></pre>
+      </div>
+      <div class="sill" aria-hidden="true"></div>
+    </section>
+
+    <aside class="panel" aria-label="Training">
+      <div class="reps">
+        <p class="reps-label" id="reps-label">Reps</p>
+        <p class="reps-count" id="reps" aria-labelledby="reps-label">0</p>
+        <p class="reps-best">Best <span id="best">0</span></p>
+      </div>
+
+      <div class="control">
+        <label for="sensitivity">Sensitivity</label>
+        <input type="range" id="sensitivity" min="0.5" max="1.5" step="0.05" value="1" aria-describedby="sensitivity-help">
+        <p class="control-help" id="sensitivity-help">Raise it if slashes get missed. Lower it if waving sets it off.</p>
+      </div>
+
+      <button class="btn btn-quiet" id="share" type="button" disabled>Share a shot</button>
+
+      <section class="howto" aria-labelledby="howto-title">
+        <h2 class="howto-title" id="howto-title">How to train</h2>
+        <ol class="howto-list">
+          <li>Step back until both hands are in the window.</li>
+          <li>Raise a hand, then slash it down fast.</li>
+          <li>One slash, one huss. Waving doesn't count.</li>
+        </ol>
+      </section>
+    </aside>
+
+    <footer class="foot">
+      <p>Your camera never leaves this device. Hand tracking runs in your browser.</p>
+      <p>Sound from the Huss Huss Huss meme. <a href="https://jbbru.com" rel="noopener">Made by jbbru <span aria-hidden="true">↗</span></a></p>
+    </footer>
+
+    <p class="sr-only" id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
