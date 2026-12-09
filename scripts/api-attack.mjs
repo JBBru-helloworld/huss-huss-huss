@@ -119,7 +119,9 @@ if (wait > 0) { console.log(`…waiting ${Math.ceil(wait / 1000)} s for the roun
   const board = await call(`/api/board?me=${alice}`, { method: "GET", body: undefined, client: aliceIp });
   const me = board.json?.me;
   const row = board.json?.top?.find((x) => x.rank === me?.rank);
-  check("board shows the entry with its flag code", me?.name === "Tester Two" && me?.country === "gb" && row?.country === "gb" && row?.score === 42, board.text);
+  // (the entry may sit outside the top 10 if earlier runs left equal scores, so the row check is conditional)
+  const rowOk = me?.rank > 10 || (row?.country === "gb" && row?.score === 42);
+  check("board shows the entry with its flag code", me?.name === "Tester Two" && me?.country === "gb" && rowOk, board.text);
   check("board never exposes player ids", !board.text.includes(alice) && !/player/i.test(board.text), board.text);
   check("board includes your rank", board.json?.me?.score === 42 && board.json?.me?.rank >= 1, JSON.stringify(board.json?.me));
 }
