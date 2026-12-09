@@ -56,6 +56,28 @@
 - [ ] **Step 4: Run** `npm test` → all pass.
 - [ ] **Step 5: Commit** `Add shared nickname rules and blocklist`.
 
+### Task 1b: Country allowlist + flags (added)
+
+**Files:**
+- Create: `public/src/countries.js`
+- Modify: `scripts/vendor.sh` (copies `node_modules/flag-icons/flags/4x3/<code>.svg` for each allowlisted code into `public/flags/`, plus the flag-icons LICENSE)
+- Test: `test/countries.test.js`
+
+**Interfaces:**
+- Produces: `COUNTRIES: string[]` (lowercase ISO 3166-1 alpha-2 codes that flag-icons has); `checkCountry(raw) -> { ok: true, country: string|null } | { ok: false }` (empty/undefined → null; otherwise must be in `COUNTRIES`, case-insensitive); `flagUrl(code) -> string|null` (`/flags/${code}.svg` only for allowlisted codes); `countryName(code, locale?) -> string` via `Intl.DisplayNames` (falls back to the uppercase code).
+
+- [ ] **Step 1: Failing tests:**
+  - `checkCountry("GB")` → `{ok:true,country:"gb"}`
+  - `checkCountry("")` / `checkCountry(undefined)` → `{ok:true,country:null}`
+  - `checkCountry("xx")`, `checkCountry("../x")`, `checkCountry("gbr")`, `checkCountry("<b>")` → `{ok:false}`
+  - `flagUrl("../etc")` → null
+  - `COUNTRIES` has more than 190 entries, all matching `^[a-z]{2}$`
+  - `countryName("jp","en")` → "Japan"
+- [ ] **Step 2:** `npm test` → FAIL. **Step 3:** `npm i -D flag-icons`, then implement and extend `vendor.sh`; run `npm run vendor`. **Step 4:** `npm test` → pass, and `ls public/flags | wc -l` > 190.
+- [ ] **Step 5: Commit** `Add country allowlist and self-hosted flags`.
+
+Task 3 also accepts an optional `country` in `POST /api/score` (validated with `checkCountry`; invalid → 400 `bad_country`), stores it, and returns it in board rows as `country` (or null). Its attack script adds `country:"../../x"` → 400 and `country:"gb"` → shown in the board. Task 6 adds a "Country (optional)" `<select>` (options built with `textContent` from `COUNTRIES` sorted by `countryName`, first option "No flag") to the results dialog, saved in `localStorage "huss.country"`, and board rows render `<img class="flag" src=flagUrl(code) alt=countryName(code) width=24 height=18>` only when `flagUrl` returns a URL. The waving flag CSS is disabled under reduced motion.
+
 ### Task 2: Round tickets
 
 **Files:**

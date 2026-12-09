@@ -19,6 +19,13 @@ Make the toy competitive and shareable. Visitors to huss.jbbru.com (often arrivi
   - Joshua can delete entries.
 - Names: **nickname + filter**: up to 16 characters, letters/numbers/spaces, blocked words, remembered on the device.
 - Build: **option 1**, one Worker serves both the site files and `/api/*`. Security must be a first-class requirement.
+- **Country flag (added after approval):**
+  - players can optionally pick a country, and its flag shows next to their name on the board;
+  - flags come from the MIT-licensed **flag-icons** SVG set, self-hosted under `/flags/`;
+  - there's no animated flag library, so flags get a gentle CSS wave, static under `prefers-reduced-motion`;
+  - country names come from `Intl.DisplayNames` (in the player's own language);
+  - the server accepts only a code from a fixed ISO 3166-1 alpha-2 allowlist, or none; it's stored as `scores.country`;
+  - the client builds the flag URL only from allowlisted codes.
 
 ## Goals / non-goals / anti-goals
 - **Goals:**
@@ -70,6 +77,7 @@ CREATE INDEX rounds_started ON rounds(started_at);
 CREATE TABLE scores (
   player_id TEXT PRIMARY KEY,     -- random UUID from the player's device; never shown publicly
   name TEXT NOT NULL,
+  country TEXT,                   -- ISO 3166-1 alpha-2 from the allowlist, or NULL
   score INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
