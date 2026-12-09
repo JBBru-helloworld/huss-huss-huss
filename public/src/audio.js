@@ -28,6 +28,19 @@ export function createAudio(urls) {
         }),
       );
     },
+    /** A short soft tick (countdown), synthesized so there's no file to load. */
+    tick(freq = 880, ms = 70) {
+      if (!ctx) return;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + ms / 1000);
+      o.connect(g).connect(out);
+      o.start();
+      o.stop(ctx.currentTime + ms / 1000 + 0.02);
+    },
     playNext() {
       if (!buffers.length) return;
       if (ctx.state !== "running") ctx.resume();

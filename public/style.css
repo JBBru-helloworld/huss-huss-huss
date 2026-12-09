@@ -237,6 +237,72 @@ body {
   100% { opacity: 0; transform: translate(-50%, -62%) rotate(var(--r)) scale(0.96); }
 }
 
+/* ---------- photo: countdown, flash, preview ---------- */
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  pointer-events: none;
+  font-family: var(--display);
+  font-size: clamp(5rem, 22vw, 14rem);
+  line-height: 1;
+  color: var(--sodium);
+  -webkit-text-stroke: 0.03em var(--block);
+  paint-order: stroke fill;
+  text-shadow: 0.05em 0.05em 0 var(--block);
+}
+.countdown.tick { animation: count 900ms ease-out forwards; }
+@keyframes count {
+  0% { opacity: 0; transform: scale(1.5); }
+  15% { opacity: 1; transform: scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: scale(0.9); }
+}
+.flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.flash.go { animation: flash 450ms ease-out; }
+@keyframes flash { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+
+.photo {
+  width: min(92vw, 760px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--block);
+  color: var(--lamp);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 243 217 / 0.08);
+}
+.photo::backdrop { background: rgb(13 12 34 / 0.72); backdrop-filter: blur(3px); }
+.photo[open] { animation: photo-in 260ms cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes photo-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+.photo-title { margin: 0 0 12px; font-size: var(--t-21); font-weight: 600; }
+.photo-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 250px); /* keep the buttons on screen on short laptops */
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 3px;
+  box-shadow: 0 0 0 6px #2a2456;
+}
+.photo-tip { margin: 12px 0 0; font-size: var(--t-14); color: var(--lamp-dim); }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
+.photo-actions .btn-primary { font-size: var(--t-16); padding: 12px 22px; }
+.photo-close { margin-left: auto; }
+
 /* ---------- panel ---------- */
 
 .panel {
@@ -381,6 +447,9 @@ input[type="range"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .countdown.tick { animation: none; }
+  .flash.go { animation: flash 200ms linear; }
+  .photo[open] { animation: none; }
   .window.shake { animation: none; }
   .stamp { animation: stamp-calm 600ms linear forwards; }
   .reps-count.tick, .reps-count.best { animation: none; }

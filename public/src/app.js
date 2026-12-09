@@ -3,7 +3,7 @@ import { createAudio } from "./audio.js";
 import { createOverlay } from "./overlay.js";
 import { createScore } from "./score.js";
 import { drawSkyline } from "./skyline.js";
-import { shareShot } from "./share.js";
+import { composeShot, canShareFiles, sharePhoto, savePhoto } from "./share.js";
 import { blockFlow, createMotionChop } from "./motion.js";
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +22,14 @@ const els = {
   sensitivity: $("sensitivity"),
   share: $("share"),
   status: $("status"),
+  countdown: $("countdown"),
+  flash: $("flash"),
+  photo: $("photo"),
+  photoImg: $("photo-img"),
+  photoSave: $("photo-save"),
+  photoShare: $("photo-share"),
+  photoRetake: $("photo-retake"),
+  photoClose: $("photo-close"),
 };
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -218,9 +226,12 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
+let lastHussAt = null; // where the last huss happened, so a photo can bake the stamp in
+
 function huss(t, hand, at) {
   if (t - lastHussT < MIN_HUSS_GAP_MS) return;
   lastHussT = t;
+  lastHussAt = { t, x: hand ? hand.track.x : at.x, y: hand ? hand.track.y : at.y };
   audio.playNext();
   score.add();
   if (hand) overlay.flash(hand.side, t);
@@ -301,13 +312,60 @@ addEventListener("keydown", (e) => {
   } else if (k === "l" && debugOn) saveLog();
 });
 
-// ---------- share ----------
+// ---------- photo: 3-2-1, flash, preview ----------
 
-els.share.addEventListener("click", async () => {
-  if (!els.video.videoWidth) return;
-  const result = await shareShot({ video: els.video, overlay: els.overlay, reps: score.reps });
-  if (result === "downloaded") announce("Saved huss.png to your downloads.");
+let photo = null;
+let counting = false;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function takePhoto() {
+  if (counting || !els.video.videoWidth) return;
+  counting = true;
+  els.share.disabled = true;
+  if (els.photo.open) els.photo.close();
+  for (const n of [3, 2, 1]) {
+    els.countdown.hidden = false;
+    els.countdown.textContent = n;
+    replayClass(els.countdown, "tick");
+    audio.tick(n === 1 ? 1175 : 880);
+    announce(String(n));
+    await wait(1000);
+  }
+  els.countdown.hidden = true;
+  replayClass(els.flash, "go");
+  audio.tick(1760, 40);
+
+  const now = performance.now();
+  const stamp = lastHussAt && now - lastHussAt.t < 600 ? lastHussAt : null;
+  if (photo) URL.revokeObjectURL(photo.url);
+  photo = await composeShot({ video: els.video, overlay: els.overlay, reps: score.reps, stamp });
+  els.photoImg.src = photo.url;
+  els.photoShare.hidden = !canShareFiles();
+  els.photo.showModal();
+  els.photoSave.focus();
+  counting = false;
+  els.share.disabled = false;
+}
+
+function replayClass(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+els.share.addEventListener("click", takePhoto);
+els.photoRetake.addEventListener("click", takePhoto);
+els.photoClose.addEventListener("click", () => els.photo.close());
+els.photo.addEventListener("click", (e) => {
+  if (e.target === els.photo) els.photo.close(); // click on the backdrop
 });
+els.photoSave.addEventListener("click", () => {
+  savePhoto(photo);
+  announce("Photo saved to your downloads.");
+  els.photoSave.textContent = "Saved";
+  setTimeout(() => (els.photoSave.textContent = "Save photo"), 1600);
+});
+els.photoShare.addEventListener("click", () => sharePhoto(photo));
 
 // pause tracking while the tab is hidden
 document.addEventListener("visibilitychange", () => {
