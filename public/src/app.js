@@ -9,6 +9,7 @@ import { createRound } from "./round.js";
 import { startRound, postScore, getBoard } from "./api.js";
 import { playerId, savedName, saveName, savedCountry, saveCountry } from "./identity.js";
 import { renderBoard } from "./board.js";
+import { isOutsideClick } from "./dialogs.js";
 import { checkName, NAME_HINTS } from "./names.js";
 import { COUNTRIES, checkCountry, countryName, flagUrl } from "./countries.js";
 
@@ -37,6 +38,7 @@ const els = {
   photoRetake: $("photo-retake"),
   photoClose: $("photo-close"),
   startRound: $("start-round"),
+  postLast: $("post-last"),
   repsLabel: $("reps-label"),
   repsBest: $("reps-best"),
   roundTimer: $("round-timer"),
@@ -398,7 +400,7 @@ els.share.addEventListener("click", takePhoto);
 els.photoRetake.addEventListener("click", takePhoto);
 els.photoClose.addEventListener("click", () => els.photo.close());
 els.photo.addEventListener("click", (e) => {
-  if (e.target === els.photo) els.photo.close(); // click on the backdrop
+  if (e.target === els.photo && isOutsideClick(els.photo.getBoundingClientRect(), e)) els.photo.close(); // the backdrop
 });
 els.photoSave.addEventListener("click", () => {
   savePhoto(photo);
@@ -438,6 +440,7 @@ function setRoundControls(busy) {
 
 function beginRound() {
   if (els.window.dataset.state !== "live" || counting || round.state === "countdown" || round.state === "running") return;
+  els.postLast.hidden = true;
   if (els.results.open) els.results.close();
   if (els.photo.open) els.photo.close();
   ticketPromise = startRound(playerId()); // ask for the ticket now: the server times the round from here
@@ -621,8 +624,17 @@ els.resultsPhoto.addEventListener("click", () => {
   takePhoto();
 });
 els.resultsClose.addEventListener("click", () => els.results.close());
-els.results.addEventListener("click", (e) => {
-  if (e.target === els.results) els.results.close();
+// The results card holds an unposted score, so it never closes on outside taps (some phones' country
+// pickers send their taps to the dialog itself). If it is closed before posting, the score can still
+// be posted from the panel until the next round starts.
+els.results.addEventListener("close", () => {
+  els.postLast.hidden = posted || round.state !== "done";
+  if (!els.postLast.hidden) els.postLast.textContent = `Post last score (${round.score})`;
+});
+els.postLast.addEventListener("click", () => {
+  els.postLast.hidden = true;
+  els.results.showModal();
+  els.resultsPost.focus();
 });
 
 // leaderboard: on load, after posting, and every minute while the tab is visible

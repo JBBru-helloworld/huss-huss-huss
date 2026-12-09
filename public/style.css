@@ -353,6 +353,8 @@ input[type="range"] {
 .round-bar { height: 8px; border-radius: 999px; background: var(--lamp-faint); overflow: hidden; }
 .round-bar span { display: block; height: 100%; width: 100%; background: var(--sodium); border-radius: inherit; transform-origin: left; }
 .btn-round { justify-self: stretch; font-size: var(--t-16); padding: 12px 22px; }
+.btn-post-last { justify-self: stretch; margin-top: -16px; }
+.btn-post-last[hidden] { display: none; }
 
 /* ---------- leaderboard ---------- */
 
