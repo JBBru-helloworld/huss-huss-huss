@@ -1,64 +1,73 @@
 // Photos: the current frame + hand boxes + rep count as a PNG. Nothing is uploaded.
 
+export const hussLabel = (n) => `${n} ${n === 1 ? "huss" : "husses"}`;
+
+/** The part of the camera frame (in video pixels) that the window shows with object-fit: cover. */
+export function visibleCrop(vw, vh, ew, eh) {
+  const scale = Math.max(ew / vw, eh / vh);
+  const sw = Math.round(ew / scale);
+  const sh = Math.round(eh / scale);
+  return { sx: Math.round((vw - sw) / 2), sy: Math.round((vh - sh) / 2), sw, sh };
+}
+
 /**
- * Composes the photo.
- * @param {{video: HTMLVideoElement, overlay: HTMLCanvasElement, reps: number, stamp?: {x:number,y:number}|null}} o
- *   stamp: where to bake in a "HUSS!" (normalized, mirrored coords) if the user chopped on the shutter.
- * @returns {Promise<{blob: Blob, url: string, label: string}>}
+ * Composes the photo from exactly what the window shows: the visible crop of the (mirrored) camera,
+ * the hand boxes, any HUSS! stamps on screen, and a caption with the count.
+ * @param {{video: HTMLVideoElement, overlay: HTMLCanvasElement, reps: number,
+ *   stamps?: {fx:number, fy:number, text:string, rot:number, size?:number}[]}} o
+ *   stamps: centre and font size as fractions of the window, so they land where the user saw them
  */
-export async function composeShot({ video, overlay, reps, stamp = null }) {
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
-  const band = Math.round(vh * 0.16);
+export async function composeShot({ video, overlay, reps, stamps = [] }) {
+  const r = overlay.getBoundingClientRect();
+  const { sx, sy, sw, sh } = visibleCrop(video.videoWidth, video.videoHeight, r.width, r.height);
+  const band = Math.round(Math.max(sh * 0.13, sw * 0.16));
   const c = document.createElement("canvas");
-  c.width = vw;
-  c.height = vh + band;
+  c.width = sw;
+  c.height = sh + band;
   const g = c.getContext("2d");
 
-  // mirrored frame, as the user sees it
+  // mirrored frame, as the user sees it (the crop is centred, so mirroring keeps the same window)
   g.save();
-  g.translate(vw, 0);
+  g.translate(sw, 0);
   g.scale(-1, 1);
-  g.drawImage(video, 0, 0, vw, vh);
+  g.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
   g.restore();
 
-  // overlay is drawn for the element's cover-crop; map it back onto the full frame
-  const r = overlay.getBoundingClientRect();
-  const s = Math.max(r.width / vw, r.height / vh);
-  const ox = (r.width - vw * s) / 2;
-  const oy = (r.height - vh * s) / 2;
-  g.drawImage(overlay, 0, 0, overlay.width, overlay.height, -ox / s, -oy / s, r.width / s, r.height / s);
+  // the overlay canvas covers exactly the window, so it maps 1:1 onto the crop
+  g.drawImage(overlay, 0, 0, overlay.width, overlay.height, 0, 0, sw, sh);
 
-  if (stamp) {
+  for (const st of stamps) {
     g.save();
-    g.translate(stamp.x * vw, Math.max(vh * 0.2, stamp.y * vh - vh * 0.08));
-    g.rotate((-5 * Math.PI) / 180);
-    g.font = `${Math.round(vh * 0.2)}px "Bowlby One", sans-serif`;
+    g.translate(st.fx * sw, st.fy * sh);
+    g.rotate((st.rot * Math.PI) / 180);
+    const size = Math.round(st.size ? st.size * sw : Math.min(sw * 0.24, sh * 0.2));
+    g.font = `${size}px "Bowlby One", sans-serif`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.lineJoin = "round";
-    g.lineWidth = vh * 0.02;
+    g.lineWidth = size * 0.1;
     g.strokeStyle = "#0D0C22";
     g.fillStyle = "#0D0C22";
-    g.fillText("HUSS!", vh * 0.012, vh * 0.012);
-    g.strokeText("HUSS!", 0, 0);
+    g.fillText(st.text, size * 0.06, size * 0.06);
+    g.strokeText(st.text, 0, 0);
     g.fillStyle = "#FFA62B";
-    g.fillText("HUSS!", 0, 0);
+    g.fillText(st.text, 0, 0);
     g.restore();
   }
 
-  // caption band
+  // caption band, sized to the photo's width so it fits portrait crops too
+  const label = hussLabel(reps);
   g.fillStyle = "#0D0C22";
-  g.fillRect(0, vh, vw, band);
-  g.fillStyle = "#FFA62B";
-  g.font = `${Math.round(band * 0.5)}px "Bowlby One", sans-serif`;
+  g.fillRect(0, sh, sw, band);
+  const pad = band * 0.35;
   g.textBaseline = "middle";
-  const label = `${reps} ${reps === 1 ? "huss" : "hisses"}`;
-  g.fillText(label, band * 0.4, vh + band / 2);
+  g.fillStyle = "#FFA62B";
+  g.font = `${Math.round(Math.min(band * 0.5, sw * 0.085))}px "Bowlby One", sans-serif`;
+  g.fillText(label, pad, sh + band / 2);
   g.fillStyle = "#FFF3D9";
-  g.font = `600 ${Math.round(band * 0.24)}px "Instrument Sans", sans-serif`;
+  g.font = `600 ${Math.round(Math.min(band * 0.24, sw * 0.04))}px "Instrument Sans", sans-serif`;
   g.textAlign = "right";
-  g.fillText("huss.jbbru.com", vw - band * 0.4, vh + band / 2);
+  g.fillText("huss.jbbru.com", sw - pad, sh + band / 2);
 
   const blob = await new Promise((res) => c.toBlob(res, "image/png"));
   return { blob, url: URL.createObjectURL(blob), label };

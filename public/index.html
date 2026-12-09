@@ -48,6 +48,16 @@
       <div class="sill" aria-hidden="true"></div>
     </section>
 
+    <section class="board" aria-labelledby="board-title">
+      <div class="board-head">
+        <h2 class="board-title" id="board-title">Leaderboard</h2>
+        <p class="board-sub">Most husses in 30 seconds. All time.</p>
+      </div>
+      <ol class="board-list" id="board-list"></ol>
+      <p class="board-status" id="board-status">Loading…</p>
+      <p class="board-me" id="board-me" hidden></p>
+    </section>
+
     <aside class="panel" aria-label="Training">
       <div class="reps">
         <p class="reps-label" id="reps-label">Reps</p>
@@ -79,14 +89,6 @@
           <li>Press Start round for 30 seconds on the clock and a spot on the leaderboard.</li>
         </ol>
       </section>
-
-      <section class="board" aria-labelledby="board-title">
-        <h2 class="board-title" id="board-title">Leaderboard</h2>
-        <p class="board-sub">Most hisses in 30 seconds. All time.</p>
-        <ol class="board-list" id="board-list"></ol>
-        <p class="board-status" id="board-status">Loading…</p>
-        <p class="board-me" id="board-me" hidden></p>
-      </section>
     </aside>
 
     <footer class="foot">
@@ -108,7 +110,7 @@
 
     <dialog class="photo results" id="results" aria-labelledby="results-title">
       <h2 class="photo-title" id="results-title">Time!</h2>
-      <p class="results-score"><span id="results-score">0</span> <span class="results-unit" id="results-unit">hisses</span></p>
+      <p class="results-score"><span id="results-score">0</span> <span class="results-unit" id="results-unit">husses</span></p>
       <p class="results-note" id="results-note"></p>
       <form class="results-form" id="results-form" novalidate>
         <div class="results-fields">
@@ -118,7 +120,7 @@
           </label>
           <label class="field">
             <span>Country (optional)</span>
-            <select id="results-country" name="country"></select>
+            <select id="results-country" name="country"><button type="button"><selectedcontent></selectedcontent></button></select>
           </label>
         </div>
         <p class="results-hint" id="results-hint" role="alert"></p>

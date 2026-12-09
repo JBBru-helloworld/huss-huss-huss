@@ -3,14 +3,14 @@ import { createAudio } from "./audio.js";
 import { createOverlay } from "./overlay.js";
 import { createScore } from "./score.js";
 import { drawSkyline } from "./skyline.js";
-import { composeShot, canShareFiles, sharePhoto, savePhoto } from "./share.js";
+import { composeShot, canShareFiles, sharePhoto, savePhoto, hussLabel } from "./share.js";
 import { blockFlow, createMotionChop } from "./motion.js";
 import { createRound } from "./round.js";
 import { startRound, postScore, getBoard } from "./api.js";
 import { playerId, savedName, saveName, savedCountry, saveCountry } from "./identity.js";
 import { renderBoard } from "./board.js";
 import { checkName, NAME_HINTS } from "./names.js";
-import { COUNTRIES, checkCountry, countryName } from "./countries.js";
+import { COUNTRIES, checkCountry, countryName, flagUrl } from "./countries.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -255,12 +255,9 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-let lastHussAt = null; // where the last huss happened, so a photo can bake the stamp in
-
 function huss(t, hand, at) {
   if (t - lastHussT < MIN_HUSS_GAP_MS) return;
   lastHussT = t;
-  lastHussAt = { t, x: hand ? hand.track.x : at.x, y: hand ? hand.track.y : at.y };
   audio.playNext();
   if (round.state !== "idle") {
     if (round.addHuss()) {
@@ -369,10 +366,20 @@ async function takePhoto() {
   replayClass(els.flash, "go");
   audio.tick(1760, 40);
 
-  const now = performance.now();
-  const stamp = lastHussAt && now - lastHussAt.t < 600 ? lastHussAt : null;
+  // bake in exactly the HUSS! stamps the user can see right now, where they see them
+  const win = els.overlay.getBoundingClientRect();
+  const stamps = [...els.stamps.children].map((el) => {
+    const b = el.getBoundingClientRect();
+    return {
+      fx: (b.left + b.width / 2 - win.left) / win.width,
+      fy: (b.top + b.height / 2 - win.top) / win.height,
+      text: el.textContent,
+      rot: parseFloat(el.style.getPropertyValue("--r")) || 0,
+      size: parseFloat(getComputedStyle(el).fontSize) / win.width, // same size relative to the window
+    };
+  });
   if (photo) URL.revokeObjectURL(photo.url);
-  photo = await composeShot({ video: els.video, overlay: els.overlay, reps: score.reps, stamp });
+  photo = await composeShot({ video: els.video, overlay: els.overlay, reps: score.reps, stamps });
   els.photoImg.src = photo.url;
   els.photoShare.hidden = !canShareFiles();
   els.photo.showModal();
@@ -507,12 +514,22 @@ function resetRoundPanel() {
   none.value = "";
   none.textContent = "No flag";
   const opts = COUNTRIES.map((c) => ({ c, name: countryName(c) })).sort((a, b) => a.name.localeCompare(b.name));
-  els.resultsCountry.replaceChildren(
+  // append (not replace): a supporting browser keeps the <button><selectedcontent> shown when closed
+  els.resultsCountry.append(
     none,
     ...opts.map(({ c, name }) => {
       const o = document.createElement("option");
       o.value = c;
-      o.textContent = name;
+      const img = document.createElement("img");
+      img.className = "opt-flag";
+      img.src = flagUrl(c);
+      img.alt = "";
+      img.loading = "lazy";
+      img.width = 20;
+      img.height = 15;
+      const label = document.createElement("span");
+      label.textContent = name;
+      o.append(img, label); // browsers without customizable selects show just the text
       return o;
     }),
   );
@@ -524,7 +541,7 @@ function openResults(n) {
   posted = false;
   posting = false;
   els.resultsScore.textContent = n;
-  els.resultsUnit.textContent = n === 1 ? "huss" : "hisses";
+  els.resultsUnit.textContent = hussLabel(n).replace(/^\d+ /, "");
   els.resultsNote.textContent = "";
   els.resultsNote.classList.remove("is-good");
   els.resultsHint.textContent = "";

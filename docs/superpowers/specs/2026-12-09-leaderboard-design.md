@@ -9,7 +9,7 @@ Make the toy competitive and shareable. Visitors to huss.jbbru.com (often arrivi
 - offensive names kept off the board.
 
 ## Decisions Joshua made
-- Ranking: **most hisses in a 30-second round.** Free play stays the default.
+- Ranking: **most husses in a 30-second round.** Free play stays the default.
 - Database: **Cloudflare D1** (free plan never pauses; 100k writes and 5M reads a day, 5 GB storage, enforced since 2026-09-01).
 - Board: **all-time only.**
 - Anti-cheat: **"sensible checks"**:
@@ -174,7 +174,7 @@ Any other method or path under `/api/` returns 405/404.
 ## Calls settled during review (Claude's calls; Joshua can override)
 - **When the ticket is issued:** when Start round is pressed, before the 3-2-1; hence the 33 s minimum. If `/api/round` fails (offline), the round still plays, but the results card says the board is unreachable and Post is disabled.
 - **The tab is hidden mid-round:** the round is abandoned (tracking already pauses when hidden), with a "Round stopped" note.
-- **Only hisses during the running 30 s count** toward the round score.
+- **Only husses during the running 30 s count** toward the round score.
 - **Ties:** whoever reached the score first ranks higher. Rank = 1 + count of entries with a higher score, or the same score and an earlier `updated_at`.
 - **Name changes:** posting always updates your board name to the latest nickname; the score keeps the max.
 - **Reserved names** (`jbbru`, `admin`, `moderator`, `huss`) are refused for everyone. Joshua can still put his own entry under "jbbru" with a local command if he wants.
