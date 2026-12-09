@@ -7,6 +7,11 @@ A fun, public toy based on the viral "Huss Huss Huss" meme (Nov 2026; @larpniver
 - **Either hand** triggers a huss. Alternating left-right goes huss-huss-huss. Both hands together count as **one**.
 - The 6 huss sounds **play in order**, then loop.
 - **The gesture is a flat karate chop** (decided after the first build): fingers together, the hand edge-on, the **pinky edge leading downward**. A palm-down slap or a wave must not count. Detection: `edgeScore` is the downward share of the index-knuckle (5) → pinky-knuckle (17) direction, using aspect-corrected image landmarks with z. A slash fires only if its average score over the slash is ≥ `minEdge` (0.5). The hand box is dashed until the hand is in chop pose, then solid ("chop ready").
+- **Fast chops: motion sensing (decided after testing against a real recording).** At real chop speed the hand is a blur, so the landmark tracker loses it mid-chop (and relabels left/right when it comes back). That caught 1 of ~30 chops on the recording. What we do now:
+  - The landmark detector follows hands **by position**, not by label, and treats "vanished up high, reappeared well below" as a chop.
+  - **Block-matching optical flow** on a 128×72 grayscale copy of each frame (`motion.js`, ~2 ms/frame) fires on a burst of ≥4 blocks moving down fast, near a hand seen up high in the last 700 ms.
+  - A chop either one catches counts, and anything within 200 ms counts once. Replay result: **23/30 at default sensitivity, 28/30 at max.**
+  - Trade-off: motion sensing can't check hand shape, so a fast downward palm slap from up high can count.
 - Look: **"Night town."** It has its own loud identity, with a small credit linking back to jbbru.com.
 - Extras: a **rep counter + best score**, a **short how-to + privacy note**, a **link back to jbbru.com**, and a **share/screenshot button**.
 - **Toy first (this plan), leaderboard second.** Phase 2 will add 30-second rounds ranked by most hisses, on Cloudflare D1 (recommended: never pauses, same account; Supabase's free tier pauses idle projects). Phase 1 leaves a seam for it but builds no database.

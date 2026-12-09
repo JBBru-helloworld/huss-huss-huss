@@ -4,6 +4,7 @@ import { createOverlay } from "./overlay.js";
 import { createScore } from "./score.js";
 import { drawSkyline } from "./skyline.js";
 import { shareShot } from "./share.js";
+import { blockFlow, createMotionChop } from "./motion.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -28,6 +29,7 @@ drawSkyline($("skyline"), { animate: !reducedMotion });
 
 const audio = createAudio([1, 2, 3, 4, 5, 6].map((n) => `/sounds/huss-${n}.mp3`));
 const detector = createSlashDetector();
+const motion = createMotionChop();
 const overlay = createOverlay(els.overlay, els.video);
 const score = createScore();
 
@@ -61,9 +63,11 @@ function announce(msg) {
 const savedSens = Number(localStorage.getItem("huss.sensitivity"));
 if (savedSens >= 0.5 && savedSens <= 1.5) els.sensitivity.value = savedSens;
 detector.setSensitivity(Number(els.sensitivity.value));
+motion.setSensitivity(Number(els.sensitivity.value));
 els.sensitivity.addEventListener("input", () => {
   const k = Number(els.sensitivity.value);
   detector.setSensitivity(k);
+  motion.setSensitivity(k);
   try { localStorage.setItem("huss.sensitivity", String(k)); } catch {}
 });
 
@@ -139,6 +143,29 @@ let lastVideoTime = -1;
 let lastSeenHands = performance.now();
 let debugOn = false;
 
+// ---------- motion sensing: a small mirrored grayscale copy of each frame ----------
+
+const FW = 128;
+const FH = 72;
+const small = document.createElement("canvas");
+small.width = FW;
+small.height = FH;
+const smallCtx = small.getContext("2d", { willReadFrequently: true });
+let prevGray = null;
+let prevFrameT = 0;
+let recentHands = []; // where hands were seen lately: the chopping hand is often invisible mid-chop
+let lastHussT = -Infinity;
+const MIN_HUSS_GAP_MS = 200; // the tracker and motion sensing often both catch the same chop
+
+function grabGray() {
+  smallCtx.setTransform(-1, 0, 0, 1, FW, 0); // mirror, to match what the user sees
+  smallCtx.drawImage(els.video, 0, 0, FW, FH);
+  const d = smallCtx.getImageData(0, 0, FW, FH).data;
+  const g = new Uint8Array(FW * FH);
+  for (let p = 0; p < g.length; p++) g[p] = (d[p * 4] * 77 + d[p * 4 + 1] * 150 + d[p * 4 + 2] * 29) >> 8;
+  return g;
+}
+
 function loop() {
   if (!running) return;
   const t = performance.now();
@@ -155,12 +182,33 @@ function loop() {
     });
 
     const fired = detector.update(hands.map((h) => ({ side: h.side, edge: h.edge, ...h.track })), t);
-    for (const f of fired) {
-      const hand = hands.find((h) => h.side === f.side);
-      huss(hand, t);
+
+    recentHands = recentHands.filter((h) => t - h.t <= 700).concat(hands.map((h) => ({ ...h.track, t })));
+    const gray = grabGray();
+    let flow = null;
+    let motionFired = false;
+    const dt = t - prevFrameT;
+    if (prevGray) {
+      flow = blockFlow(prevGray, gray, FW, FH);
+      motionFired = motion.update(flow, dt, t, recentHands);
     }
+    prevGray = gray;
+    prevFrameT = t;
+
+    if (fired.length) {
+      const hand = hands.find((h) => h.side === fired[0].side);
+      huss(t, hand, null);
+    } else if (motionFired) {
+      const m = motion.debug();
+      // flash whichever visible hand is nearest the burst, if any
+      let near = null;
+      for (const h of hands) if (!near || Math.abs(h.track.x - m.cx) < Math.abs(near.track.x - m.cx)) near = h;
+      huss(t, near, { x: m.cx, y: m.cy });
+    }
+
     overlay.draw(hands, t);
-    record(t, detectMs, hands, fired);
+    if (debugOn && flow) overlay.drawFlow(flow, motion.minPerFrame(dt));
+    record(t, detectMs, hands, fired, motionFired);
 
     if (hands.length) lastSeenHands = t;
     els.hint.hidden = t - lastSeenHands < 1500;
@@ -170,11 +218,13 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-function huss(hand, t) {
+function huss(t, hand, at) {
+  if (t - lastHussT < MIN_HUSS_GAP_MS) return;
+  lastHussT = t;
   audio.playNext();
   score.add();
-  overlay.flash(hand.side, t);
-  stamp(overlay.boxFor(hand.points));
+  if (hand) overlay.flash(hand.side, t);
+  stamp(hand ? overlay.boxFor(hand.points) : overlay.pointBox(at.x, at.y));
   if (!reducedMotion) {
     els.window.classList.remove("shake");
     void els.window.offsetWidth;
@@ -200,12 +250,13 @@ function stamp(box) {
 // ---------- diagnostics: last 10 s of frames, saved with L while debug is on ----------
 
 const frames = [];
-function record(t, detectMs, hands, fired) {
+function record(t, detectMs, hands, fired, motionFired) {
   frames.push({
     t: Math.round(t),
     ms: Math.round(detectMs * 10) / 10,
     hands: hands.map((h) => ({ s: h.side[0], x: +h.track.x.toFixed(3), y: +h.track.y.toFixed(3), e: +h.edge.toFixed(2) })),
     fired: fired.map((f) => f.side[0]),
+    motion: motionFired ? motion.debug() : undefined,
   });
   while (frames.length && t - frames[0].t > 10000) frames.shift();
 }
@@ -229,6 +280,7 @@ function renderDebug() {
   const recent = frames.slice(-30);
   const fps = recent.length > 1 ? ((recent.length - 1) * 1000) / (recent.at(-1).t - recent[0].t) : 0;
   const avgMs = recent.reduce((a, f) => a + f.ms, 0) / (recent.length || 1);
+  const mo = motion.debug();
   const lines = [`${fps.toFixed(0)} fps  detect ${avgMs.toFixed(1)} ms  sensitivity ${detector.getSensitivity().toFixed(2)}  (L saves a log)`];
   for (const [side, m] of Object.entries(d)) {
     if (!m) continue;
@@ -236,6 +288,7 @@ function renderDebug() {
       `${side.padEnd(5)} chop ${m.pose.toFixed(2)}/${m.minEdge.toFixed(2)} (share ${m.edge.toFixed(2)}/${m.minChopShare.toFixed(2)})  drop ${m.drop.toFixed(2)}/${m.minDrop.toFixed(2)}  speed ${m.speed.toFixed(2)}/${m.minSpeed.toFixed(2)}  ${m.armed ? "armed" : "cooling"}`,
     );
   }
+  if (mo) lines.push(`motion ${mo.blocks}/${mo.minBlocks} blocks down${mo.cx !== undefined ? `  near a raised hand: ${mo.fromHand ? "yes" : "no"}` : ""}`);
   els.debug.textContent = lines.join("\n");
 }
 
@@ -262,6 +315,8 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     running = false;
     detector.reset();
+    motion.reset();
+    prevGray = null;
   } else if (!running) {
     running = true;
     requestAnimationFrame(loop);

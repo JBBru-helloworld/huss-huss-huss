@@ -116,6 +116,29 @@ export function createOverlay(canvas, video) {
 
       for (const side of trails.keys()) if (!seen.has(side)) trails.delete(side);
     },
+    /** Element-pixel box around a normalized point, for a stamp where no hand is visible. */
+    pointBox(x, y) {
+      const q = coverMap(video, w, h)(x, y);
+      const size = Math.min(w, h) * 0.2;
+      return { x: q.x - size / 2, y: q.y - size / 2, w: size, h: size };
+    },
+    /** Debug: arrows for blocks moving down fast enough to count as a chop. */
+    drawFlow(blocks, minPerFrame) {
+      const map = coverMap(video, w, h);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineWidth = 2;
+      for (const b of blocks) {
+        if (!b.strength) continue;
+        const counts = b.vy >= minPerFrame && b.vy >= 0.5 * Math.abs(b.vx);
+        ctx.strokeStyle = counts ? "#4DE3FF" : "rgba(255,243,217,0.25)";
+        const a = map(b.x, b.y);
+        const z = map(b.x + b.vx * 2, b.y + b.vy * 2);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(z.x, z.y);
+        ctx.stroke();
+      }
+    },
     clear() {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
