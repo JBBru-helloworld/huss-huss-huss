@@ -9,9 +9,10 @@ export async function createTracker() {
     baseOptions: { modelAssetPath: `${BASE}/hand_landmarker.task`, delegate },
     runningMode: "VIDEO",
     numHands: 2,
-    minHandDetectionConfidence: 0.6,
-    minHandPresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5,
+    // low thresholds keep hold of motion-blurred hands mid-chop (more hands found on the real recording)
+    minHandDetectionConfidence: 0.3,
+    minHandPresenceConfidence: 0.3,
+    minTrackingConfidence: 0.3,
   });
 
   let landmarker;
@@ -24,13 +25,12 @@ export async function createTracker() {
   return {
     /**
      * Hands in mirrored, normalized coordinates (what the user sees).
-     * MediaPipe labels handedness as if the frame were already mirrored; webcam frames are not,
-     * so its "Left" is the user's right hand.
+     * MediaPipe's handedness label already names the user's own hand (checked against a real recording).
      */
     detect(video, tMs) {
       const r = landmarker.detectForVideo(video, tMs);
       return r.landmarks.map((points, i) => ({
-        side: r.handedness[i]?.[0]?.categoryName === "Left" ? "right" : "left",
+        side: r.handedness[i]?.[0]?.categoryName === "Left" ? "left" : "right",
         // z is depth on roughly the same scale as x; used by the chop-pose check
         points: points.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z })),
       }));

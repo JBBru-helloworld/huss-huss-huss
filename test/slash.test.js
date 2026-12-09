@@ -117,14 +117,49 @@ test("both hands slashing together count as one", () => {
   assert.equal(run([...l, ...r]).length, 1);
 });
 
-test("a hand lost mid-slash and reappearing lower does not fire", () => {
-  const a = path("right", { x: 0.5, y: 0.2 }, { x: 0.5, y: 0.3 }, 60, 0);
-  // gap: hand missing for 200ms (no frames for "right"), then reappears low and still
+test("a hand gone for a long time and reappearing lower does not fire", () => {
   const det = createSlashDetector();
+  const a = path("right", { x: 0.5, y: 0.2 }, { x: 0.5, y: 0.3 }, 60, 0);
   const fired = run(a, det);
-  for (let t = end(a); t < end(a) + 200; t += DT) det.update([], t);
-  const b = hold("right", { x: 0.5, y: 0.8 }, 300, end(a) + 200);
+  for (let t = end(a); t < end(a) + 600; t += DT) det.update([], t);
+  const b = hold("right", { x: 0.5, y: 0.8 }, 300, end(a) + 600);
   assert.deepEqual([...fired, ...run(b, det)], []);
+});
+
+// --- cases taken from the real recording: ~15 fps, blur dropouts, pose that turns mid-chop ---
+
+const at15 = (frames) => frames.filter((_, i) => i % 2 === 0); // 30 fps path -> 15 fps
+
+test("a short chop caught in only 3 frames at 15 fps fires", () => {
+  const a = at15(path("right", { x: 0.45, y: 0.25 }, { x: 0.4, y: 0.65 }, 140, 0));
+  assert.equal(a.length, 3);
+  assert.deepEqual(run(a), ["right"]);
+});
+
+test("a chop at 15 fps fires", () => {
+  const a = at15(path("right", { x: 0.45, y: 0.25 }, { x: 0.35, y: 0.7 }, 220, 0));
+  assert.deepEqual(run(a), ["right"]);
+});
+
+test("a chop whose middle frames are lost to blur still fires", () => {
+  const det = createSlashDetector();
+  const a = path("left", { x: 0.55, y: 0.25 }, { x: 0.6, y: 0.32 }, 66, 0); // top of the swing, tracked
+  const fired = run(a, det);
+  let t = end(a);
+  for (; t < end(a) + 130; t += DT) det.update([], t); // hand vanishes while blurred
+  const b = path("left", { x: 0.62, y: 0.68 }, { x: 0.62, y: 0.72 }, 66, t); // reappears at the bottom
+  assert.deepEqual([...fired, ...run(b, det)], ["left"]);
+});
+
+test("a chop that starts upright and turns pinky-down partway fires", () => {
+  const a = path("right", { x: 0.45, y: 0.25 }, { x: 0.4, y: 0.7 }, 200, 0);
+  a.forEach((f, i) => (f.edge = i < a.length / 2 ? 0.2 : 0.8));
+  assert.deepEqual(run(a), ["right"]);
+});
+
+test("a diagonal chop (down and outward) fires", () => {
+  const a = path("right", { x: 0.5, y: 0.25 }, { x: 0.25, y: 0.65 }, 200, 0);
+  assert.deepEqual(run(a), ["right"]);
 });
 
 test("higher sensitivity catches a smaller slash", () => {
@@ -157,4 +192,64 @@ test("edgeScore: pinky knuckle below index knuckle reads as a chop", () => {
   pts[5] = { x: 0, y: 0.03, z: 0 };
   pts[17] = { x: 0, y: -0.02, z: 0 };
   assert.ok(edgeScore(pts) < -0.8);
+});
+
+test("a chop fires even when the tracker relabels the hand mid-swing (seen in the recording)", () => {
+  const det = createSlashDetector();
+  // tracked as "left" at the top beside the face...
+  const a = hold("left", { x: 0.62, y: 0.45 }, 200, 0);
+  const fired = run(a, det);
+  let t = end(a);
+  for (; t < end(a) + 200; t += DT) det.update([], t); // lost while blurred
+  // ...and comes back at the bottom labelled "right"
+  const b = hold("right", { x: 0.55, y: 0.84 }, 200, t);
+  assert.equal([...fired, ...run(b, det)].length, 1);
+});
+
+test("a resting hand that stays tracked low doesn't steal the other hand's lost chop", () => {
+  const det = createSlashDetector();
+  const fired = [];
+  let t = 0;
+  // right hand rests low the whole time and stays tracked; left hand is up, then vanishes for good
+  for (; t < 300; t += DT) fired.push(...det.update([{ side: "right", x: 0.3, y: 0.85, edge: 0.9 }, { side: "left", x: 0.7, y: 0.4, edge: 0.9 }], t));
+  for (; t < 1200; t += DT) fired.push(...det.update([{ side: "right", x: 0.3, y: 0.85, edge: 0.9 }], t));
+  assert.deepEqual(fired, []);
+});
+
+test("a hand that drifts sideways without falling isn't matched as a chop", () => {
+  const det = createSlashDetector();
+  const a = hold("left", { x: 0.3, y: 0.5 }, 200, 0);
+  const fired = run(a, det);
+  let t = end(a);
+  for (; t < end(a) + 200; t += DT) det.update([], t);
+  const b = hold("left", { x: 0.7, y: 0.52 }, 200, t);
+  assert.deepEqual([...fired, ...run(b, det)], []);
+});
+
+test("a chop that's invisible for 400 ms (too blurred to track) still fires on a big enough drop", () => {
+  const det = createSlashDetector();
+  const a = hold("left", { x: 0.6, y: 0.4 }, 200, 0); // hand across the forehead
+  const fired = run(a, det);
+  let t = end(a);
+  for (; t < end(a) + 400; t += DT) det.update([], t);
+  const b = hold("left", { x: 0.45, y: 0.8 }, 150, t); // seen again at the hip
+  assert.deepEqual([...fired, ...run(b, det)], ["left"]);
+});
+
+test("a small dip across a blind gap doesn't fire", () => {
+  const det = createSlashDetector();
+  const a = hold("left", { x: 0.6, y: 0.4 }, 200, 0);
+  const fired = run(a, det);
+  let t = end(a);
+  for (; t < end(a) + 300; t += DT) det.update([], t);
+  const b = hold("left", { x: 0.6, y: 0.5 }, 150, t);
+  assert.deepEqual([...fired, ...run(b, det)], []);
+});
+
+test("slowly lowering a hand with one dropped frame doesn't fire", () => {
+  const a = path("right", { x: 0.5, y: 0.3 }, { x: 0.5, y: 0.6 }, 700, 0);
+  const det = createSlashDetector();
+  const fired = [];
+  a.forEach((f, i) => fired.push(...det.update(i === 10 ? [] : [{ side: f.side, x: f.x, y: f.y, edge: f.edge }], f.t)));
+  assert.deepEqual(fired, []);
 });

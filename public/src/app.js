@@ -144,7 +144,10 @@ function loop() {
   const t = performance.now();
   if (els.video.readyState >= 2 && els.video.currentTime !== lastVideoTime) {
     lastVideoTime = els.video.currentTime;
-    const hands = tracker.detect(els.video, t).map((h) => {
+    const d0 = performance.now();
+    const raw = tracker.detect(els.video, t);
+    const detectMs = performance.now() - d0;
+    const hands = raw.map((h) => {
       // undo the frame's aspect squash so the knuckle direction is measured in true proportions
       const aspect = els.video.videoWidth / els.video.videoHeight || 16 / 9;
       const edge = edgeScore(h.points.map((p) => ({ x: p.x * aspect, y: p.y, z: p.z * aspect })));
@@ -157,6 +160,7 @@ function loop() {
       huss(hand, t);
     }
     overlay.draw(hands, t);
+    record(t, detectMs, hands, fired);
 
     if (hands.length) lastSeenHands = t;
     els.hint.hidden = t - lastSeenHands < 1500;
@@ -193,24 +197,55 @@ function stamp(box) {
   while (els.stamps.children.length > 4) els.stamps.firstChild.remove();
 }
 
+// ---------- diagnostics: last 10 s of frames, saved with L while debug is on ----------
+
+const frames = [];
+function record(t, detectMs, hands, fired) {
+  frames.push({
+    t: Math.round(t),
+    ms: Math.round(detectMs * 10) / 10,
+    hands: hands.map((h) => ({ s: h.side[0], x: +h.track.x.toFixed(3), y: +h.track.y.toFixed(3), e: +h.edge.toFixed(2) })),
+    fired: fired.map((f) => f.side[0]),
+  });
+  while (frames.length && t - frames[0].t > 10000) frames.shift();
+}
+
+function saveLog() {
+  const blob = new Blob(
+    [JSON.stringify({ sensitivity: detector.getSensitivity(), video: [els.video.videoWidth, els.video.videoHeight], frames })],
+    { type: "application/json" },
+  );
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "huss-log.json";
+  a.click();
+  announce("Saved huss-log.json");
+}
+
 // ---------- debug (press D) ----------
 
 function renderDebug() {
   const d = detector.debug();
-  const lines = [`sensitivity ${detector.getSensitivity().toFixed(2)}`];
+  const recent = frames.slice(-30);
+  const fps = recent.length > 1 ? ((recent.length - 1) * 1000) / (recent.at(-1).t - recent[0].t) : 0;
+  const avgMs = recent.reduce((a, f) => a + f.ms, 0) / (recent.length || 1);
+  const lines = [`${fps.toFixed(0)} fps  detect ${avgMs.toFixed(1)} ms  sensitivity ${detector.getSensitivity().toFixed(2)}  (L saves a log)`];
   for (const [side, m] of Object.entries(d)) {
     if (!m) continue;
     lines.push(
-      `${side.padEnd(5)} chop ${m.pose.toFixed(2)} (avg ${m.edge.toFixed(2)}/${m.minEdge.toFixed(2)})  drop ${m.drop.toFixed(2)}/${m.minDrop.toFixed(2)}  speed ${m.speed.toFixed(2)}/${m.minSpeed.toFixed(2)}  ${m.armed ? "armed" : "cooling"}`,
+      `${side.padEnd(5)} chop ${m.pose.toFixed(2)}/${m.minEdge.toFixed(2)} (share ${m.edge.toFixed(2)}/${m.minChopShare.toFixed(2)})  drop ${m.drop.toFixed(2)}/${m.minDrop.toFixed(2)}  speed ${m.speed.toFixed(2)}/${m.minSpeed.toFixed(2)}  ${m.armed ? "armed" : "cooling"}`,
     );
   }
   els.debug.textContent = lines.join("\n");
 }
 
 addEventListener("keydown", (e) => {
-  if (e.key.toLowerCase() !== "d" || e.metaKey || e.ctrlKey || e.target.matches("input, textarea")) return;
-  debugOn = !debugOn;
-  els.debug.hidden = !debugOn;
+  if (e.metaKey || e.ctrlKey || e.target.matches("input, textarea")) return;
+  const k = e.key.toLowerCase();
+  if (k === "d") {
+    debugOn = !debugOn;
+    els.debug.hidden = !debugOn;
+  } else if (k === "l" && debugOn) saveLog();
 });
 
 // ---------- share ----------

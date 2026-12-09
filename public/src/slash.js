@@ -2,14 +2,19 @@
 // Coordinates are normalized to the frame (0..1), y grows downward.
 
 export const DEFAULTS = {
-  windowMs: 300, // how much recent motion a slash may span
+  windowMs: 800, // how much recent motion a slash may span (room for ~15 fps and a blurred gap)
   minDrop: 0.15, // fraction of frame height the hand must fall
   minSpeed: 1.2, // frame-heights per second, peak downward speed
   speedSpan: 3, // samples used to smooth speed
   rearmRise: 0.08, // rise needed after a slash before the hand can slash again
   cooldownMs: 350, // ...or this long, provided the hand has stopped falling
   pairWindowMs: 120, // two hands within this window = one huss
-  minEdge: 0.5, // average chop pose over the slash: pinky edge must lead (see edgeScore)
+  minEdge: 0.5, // chop pose threshold: pinky edge must lead (see edgeScore)
+  minChopShare: 0.3, // share of the slash's frames that must be in chop pose (the hand turns mid-swing)
+  lostGraceMs: 600, // a hand missing this briefly (motion blur) keeps its slash in progress
+  matchDist: 0.2, // frame-to-frame distance for "same hand"
+  minFallMatch: 0.05, // a lost hand that reappears at least this much lower is the same hand, chopping
+  blurDropFactor: 1.5, // a hand that vanished (too fast to track) and reappeared needs minDrop × this, no speed check
 };
 
 /** Tracked point for a hand: average of wrist (0) and middle-finger knuckle (9). */
@@ -38,19 +43,25 @@ export function edgeScore(points) {
 export function createSlashDetector(config = {}) {
   const cfg = { ...DEFAULTS, ...config };
   let sensitivity = 1;
-  const hands = new Map(); // side -> state
+  // Hands are followed by position, not by MediaPipe's left/right label: during a fast chop the
+  // tracker loses the blurred hand and often relabels it when it reappears lower down.
+  let tracks = [];
+  let nextId = 1;
+  let prevT = -Infinity;
   let lastHussT = -Infinity;
 
-  const newState = () => ({ hist: [], armed: true, fireT: 0, troughY: 0, last: null });
+  const newTrack = () => ({ id: nextId++, hist: [], armed: true, fireT: 0, troughY: 0, lastT: 0, x: 0, y: 0, side: "", last: null });
 
+  /** Peak downward speed over spans of 1..speedSpan samples (span 1 catches a jump across a blurred gap). */
   function peakDownSpeed(hist) {
     let peak = 0;
-    const k = cfg.speedSpan;
-    for (let i = k; i < hist.length; i++) {
-      const dt = hist[i].t - hist[i - k].t;
-      if (dt <= 0) continue;
-      const v = ((hist[i].y - hist[i - k].y) / dt) * 1000;
-      if (v > peak) peak = v;
+    for (let k = 1; k <= cfg.speedSpan; k++) {
+      for (let i = k; i < hist.length; i++) {
+        const dt = hist[i].t - hist[i - k].t;
+        if (dt <= 0) continue;
+        const v = ((hist[i].y - hist[i - k].y) / dt) * 1000;
+        if (v > peak) peak = v;
+      }
     }
     return peak;
   }
@@ -59,14 +70,49 @@ export function createSlashDetector(config = {}) {
     const now = hist[hist.length - 1];
     let top = hist[0];
     for (const s of hist) if (s.y < top.y) top = s;
-    let edge = 0;
-    for (const s of hist) edge += s.edge;
+    let chopFrames = 0;
+    for (const s of hist) if (s.edge >= cfg.minEdge) chopFrames++;
     return {
       drop: now.y - top.y,
       dx: Math.abs(now.x - top.x),
       speed: peakDownSpeed(hist),
-      edge: edge / hist.length,
+      edge: chopFrames / hist.length, // share of frames in chop pose
     };
+  }
+
+  /** Pair this frame's hands with existing tracks: nearby first, then lost hands that fell. */
+  function assign(seen, t) {
+    const options = [];
+    seen.forEach((h, di) => {
+      for (const tr of tracks) {
+        const gap = t - tr.lastT;
+        if (gap > cfg.lostGraceMs) continue;
+        const dx = h.x - tr.x;
+        const dy = h.y - tr.y;
+        const dist = Math.hypot(dx, dy);
+        const lost = tr.lastT < prevT;
+        if (dist <= cfg.matchDist) options.push({ di, tr, cost: dist, lost });
+        else if (lost && dy >= cfg.minFallMatch && Math.abs(dx) <= Math.max(cfg.matchDist, 1.2 * dy)) {
+          options.push({ di, tr, cost: 1 + dist, lost }); // missed frames and reappeared lower: the same hand, mid-chop
+        }
+      }
+    });
+    options.sort((a, b) => a.cost - b.cost);
+    const byDet = new Map();
+    const used = new Set();
+    for (const o of options) {
+      if (byDet.has(o.di) || used.has(o.tr)) continue;
+      byDet.set(o.di, o);
+      used.add(o.tr);
+    }
+    return seen.map((h, di) => {
+      const o = byDet.get(di);
+      // gapDrop: how far the hand fell while it was invisible
+      if (o) return { tr: o.tr, gapDrop: o.lost ? seen[di].y - o.tr.y : 0 };
+      const tr = newTrack();
+      tracks.push(tr);
+      return { tr, gapDrop: 0 };
+    });
   }
 
   /**
@@ -76,22 +122,26 @@ export function createSlashDetector(config = {}) {
    * @returns {{side: string, x: number, y: number}[]} hands whose slash should play a huss
    */
   function update(seen, t) {
-    const present = new Set(seen.map((h) => h.side));
-    for (const side of hands.keys()) if (!present.has(side)) hands.delete(side);
+    tracks = tracks.filter((tr) => tr.hist.length === 0 || t - tr.lastT <= cfg.lostGraceMs);
+    const matched = assign(seen, t);
+    prevT = t;
 
     const minDrop = cfg.minDrop / sensitivity;
     const minSpeed = cfg.minSpeed / sensitivity;
     const out = [];
 
-    for (const h of seen) {
-      let s = hands.get(h.side);
-      if (!s) hands.set(h.side, (s = newState()));
+    seen.forEach((h, i) => {
+      const { tr: s, gapDrop } = matched[i];
       const edge = h.edge ?? 1;
-      s.hist.push({ t, x: h.x, y: h.y, edge });
+      s.lastT = t;
+      s.x = h.x;
+      s.y = h.y;
+      s.side = h.side;
+      s.hist.push({ t, x: h.x, y: h.y, edge, gapDrop });
       while (s.hist.length && t - s.hist[0].t > cfg.windowMs) s.hist.shift();
 
-      const m = s.hist.length >= 2 ? measure(s.hist) : { drop: 0, dx: 0, speed: 0, edge };
-      s.last = { ...m, pose: edge, armed: s.armed, minDrop, minSpeed, minEdge: cfg.minEdge };
+      const m = s.hist.length >= 2 ? measure(s.hist) : { drop: 0, dx: 0, speed: 0, edge: edge >= cfg.minEdge ? 1 : 0 };
+      s.last = { ...m, pose: edge, armed: s.armed, minDrop, minSpeed, minEdge: cfg.minEdge, minChopShare: cfg.minChopShare };
 
       if (!s.armed) {
         s.troughY = Math.max(s.troughY, h.y);
@@ -101,11 +151,15 @@ export function createSlashDetector(config = {}) {
           s.armed = true;
           s.hist = [{ t, x: h.x, y: h.y, edge }];
         }
-        continue;
+        return;
       }
 
-      const chop = m.edge >= cfg.minEdge;
-      if (s.hist.length > cfg.speedSpan && chop && m.drop >= minDrop && m.speed >= minSpeed && m.drop > m.dx) {
+      const chop = m.edge >= cfg.minChopShare;
+      // the hand vanishing mid-move is itself evidence of speed: it moved too fast for the tracker
+      // (only when most of the fall happened unseen, so a slow lowering with a dropped frame doesn't count)
+      const blurJump = s.hist.some((p) => p.gapDrop >= minDrop) && m.drop >= minDrop * cfg.blurDropFactor;
+      const fast = m.speed >= minSpeed || blurJump;
+      if (s.hist.length >= 2 && chop && m.drop >= minDrop && fast && m.drop > m.dx) {
         s.armed = false;
         s.fireT = t;
         s.troughY = h.y;
@@ -115,7 +169,7 @@ export function createSlashDetector(config = {}) {
           out.push({ side: h.side, x: h.x, y: h.y });
         }
       }
-    }
+    });
     return out;
   }
 
@@ -126,10 +180,11 @@ export function createSlashDetector(config = {}) {
     },
     getSensitivity: () => sensitivity,
     minEdge: cfg.minEdge,
-    /** Live numbers per hand for the debug readout. */
-    debug: () => Object.fromEntries([...hands].map(([side, s]) => [side, s.last])),
+    /** Live numbers per visible hand for the debug readout. */
+    debug: () => Object.fromEntries(tracks.filter((tr) => tr.lastT === prevT).map((tr) => [`${tr.side}#${tr.id}`, tr.last])),
     reset() {
-      hands.clear();
+      tracks = [];
+      prevT = -Infinity;
       lastHussT = -Infinity;
     },
   };
