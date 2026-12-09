@@ -12,12 +12,6 @@ function b64url(bytes) {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function fromB64url(str) {
-  const s = str.replace(/-/g, "+").replace(/_/g, "/");
-  const bin = atob(s + "=".repeat((4 - (s.length % 4)) % 4));
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
-}
-
 const keys = new Map();
 function hmacKey(secret) {
   if (!keys.has(secret)) {
@@ -56,13 +50,9 @@ export async function verifyTicket(secret, ticket, playerId, now) {
   }
   const [roundId, startStr, sigStr] = parts;
   const startedAt = Number(startStr);
-  let given;
-  try {
-    given = fromB64url(sigStr);
-  } catch {
-    return { ok: false, reason: "malformed" };
-  }
-  if (!sameBytes(given, await sign(secret, roundId, playerId, startedAt))) return { ok: false, reason: "bad_sig" };
+  // Compare the exact text of the signature (not its decoded bytes), so only one spelling is valid.
+  const expected = b64url(await sign(secret, roundId, playerId, startedAt));
+  if (!sameBytes(enc.encode(sigStr), enc.encode(expected))) return { ok: false, reason: "bad_sig" };
   const elapsed = now - startedAt;
   if (elapsed < MIN_ROUND_MS) return { ok: false, reason: "too_early" };
   if (elapsed > MAX_ROUND_MS) return { ok: false, reason: "expired" };

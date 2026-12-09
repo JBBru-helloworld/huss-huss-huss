@@ -51,3 +51,14 @@ test("round ids are random 128-bit base64url", () => {
   assert.notEqual(a, newRoundId());
   assert.match(a, /^[A-Za-z0-9_-]{22}$/);
 });
+
+test("only the exact signature spelling is accepted (no alternative base64 encodings)", async () => {
+  const t = await signTicket(SECRET, newRoundId(), PLAYER, START);
+  const [r, s, sig] = t.split(".");
+  const ALPH = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  // the last character of a 43-char signature carries 2 spare bits: change only those
+  const last = ALPH.indexOf(sig.at(-1));
+  const variant = sig.slice(0, -1) + ALPH[last ^ 1];
+  assert.notEqual(variant, sig);
+  assert.equal((await verifyTicket(SECRET, `${r}.${s}.${variant}`, PLAYER, START + 40000)).ok, false);
+});
