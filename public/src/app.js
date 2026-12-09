@@ -5,6 +5,12 @@ import { createScore } from "./score.js";
 import { drawSkyline } from "./skyline.js";
 import { composeShot, canShareFiles, sharePhoto, savePhoto } from "./share.js";
 import { blockFlow, createMotionChop } from "./motion.js";
+import { createRound } from "./round.js";
+import { startRound, postScore, getBoard } from "./api.js";
+import { playerId, savedName, saveName, savedCountry, saveCountry } from "./identity.js";
+import { renderBoard } from "./board.js";
+import { checkName, NAME_HINTS } from "./names.js";
+import { COUNTRIES, checkCountry, countryName } from "./countries.js";
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -30,6 +36,28 @@ const els = {
   photoShare: $("photo-share"),
   photoRetake: $("photo-retake"),
   photoClose: $("photo-close"),
+  startRound: $("start-round"),
+  repsLabel: $("reps-label"),
+  repsBest: $("reps-best"),
+  roundTimer: $("round-timer"),
+  roundLeft: $("round-left"),
+  roundBar: $("round-bar"),
+  results: $("results"),
+  resultsTitle: $("results-title"),
+  resultsScore: $("results-score"),
+  resultsUnit: $("results-unit"),
+  resultsNote: $("results-note"),
+  resultsForm: $("results-form"),
+  resultsName: $("results-name"),
+  resultsCountry: $("results-country"),
+  resultsHint: $("results-hint"),
+  resultsPost: $("results-post"),
+  resultsAgain: $("results-again"),
+  resultsPhoto: $("results-photo"),
+  resultsClose: $("results-close"),
+  boardList: $("board-list"),
+  boardStatus: $("board-status"),
+  boardMe: $("board-me"),
 };
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -123,6 +151,7 @@ async function start() {
   els.start.disabled = false;
   setRoom("live", "", "", null);
   els.share.disabled = false;
+  els.startRound.disabled = false;
   announce("Training. Slash down to huss.");
   running = true;
   requestAnimationFrame(loop);
@@ -233,7 +262,12 @@ function huss(t, hand, at) {
   lastHussT = t;
   lastHussAt = { t, x: hand ? hand.track.x : at.x, y: hand ? hand.track.y : at.y };
   audio.playNext();
-  score.add();
+  if (round.state !== "idle") {
+    if (round.addHuss()) {
+      els.reps.textContent = round.score;
+      replay(els.reps, "tick");
+    }
+  } else score.add();
   if (hand) overlay.flash(hand.side, t);
   stamp(hand ? overlay.boxFor(hand.points) : overlay.pointBox(at.x, at.y));
   if (!reducedMotion) {
@@ -243,11 +277,11 @@ function huss(t, hand, at) {
   }
 }
 
-function stamp(box) {
+function stamp(box, text = "HUSS!") {
   const rect = els.window.getBoundingClientRect();
   const s = document.createElement("span");
   s.className = "stamp";
-  s.textContent = "HUSS!";
+  s.textContent = text;
   const cx = Math.min(Math.max(box.x + box.w / 2, rect.width * 0.25), rect.width * 0.75);
   const cy = Math.min(Math.max(box.y - box.h * 0.2, rect.height * 0.22), rect.height * 0.7);
   s.style.left = `${cx}px`;
@@ -319,7 +353,7 @@ let counting = false;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function takePhoto() {
-  if (counting || !els.video.videoWidth) return;
+  if (counting || round.state === "countdown" || round.state === "running" || !els.video.videoWidth) return;
   counting = true;
   els.share.disabled = true;
   if (els.photo.open) els.photo.close();
@@ -372,6 +406,7 @@ document.addEventListener("visibilitychange", () => {
   if (!tracker || els.window.dataset.state !== "live") return;
   if (document.hidden) {
     running = false;
+    if (round.state === "countdown" || round.state === "running") abandonRound();
     detector.reset();
     motion.reset();
     prevGray = null;
@@ -380,3 +415,209 @@ document.addEventListener("visibilitychange", () => {
     requestAnimationFrame(loop);
   }
 });
+
+// ---------- rounds: 3-2-1, 30 seconds, results, leaderboard ----------
+
+const round = createRound({ now: () => performance.now() });
+let ticketPromise = null;
+let lastCountdown = 0;
+let roundTimerId = 0;
+
+function setRoundControls(busy) {
+  els.startRound.disabled = busy;
+  els.share.disabled = busy;
+  els.sensitivity.disabled = busy;
+}
+
+function beginRound() {
+  if (els.window.dataset.state !== "live" || counting || round.state === "countdown" || round.state === "running") return;
+  if (els.results.open) els.results.close();
+  if (els.photo.open) els.photo.close();
+  ticketPromise = startRound(playerId()); // ask for the ticket now: the server times the round from here
+  round.start();
+  lastCountdown = 0;
+  setRoundControls(true);
+  els.reps.textContent = "0";
+  els.repsLabel.textContent = "This round";
+  els.repsBest.hidden = true;
+  els.roundTimer.hidden = false;
+  els.roundLeft.textContent = "Get ready";
+  els.roundBar.style.transform = "scaleX(1)";
+  cancelAnimationFrame(roundTimerId);
+  roundTimerId = requestAnimationFrame(roundFrame);
+}
+
+function roundFrame() {
+  const st = round.tick();
+  if (st.state === "countdown") {
+    if (st.countdown !== lastCountdown) {
+      lastCountdown = st.countdown;
+      els.countdown.hidden = false;
+      els.countdown.textContent = st.countdown;
+      replayClass(els.countdown, "tick");
+      audio.tick(880);
+      announce(String(st.countdown));
+    }
+  } else if (st.state === "running") {
+    if (lastCountdown !== -1) {
+      lastCountdown = -1;
+      els.countdown.textContent = "Go!";
+      replayClass(els.countdown, "tick");
+      audio.tick(1175);
+      setTimeout(() => (els.countdown.hidden = true), 700);
+      announce("Go");
+    }
+    els.roundLeft.textContent = `${st.secondsLeft} s left`;
+    els.roundLeft.classList.toggle("is-low", st.secondsLeft <= 5);
+    els.roundBar.style.transform = `scaleX(${Math.max(0, 1 - st.progress)})`;
+  } else if (st.state === "done") {
+    endRound();
+    return;
+  } else return; // abandoned
+  roundTimerId = requestAnimationFrame(roundFrame);
+}
+
+function endRound() {
+  audio.tick(1760, 120);
+  const r = els.window.getBoundingClientRect();
+  stamp({ x: r.width / 2 - 1, y: r.height * 0.45, w: 2, h: 2 }, "TIME!");
+  resetRoundPanel();
+  setTimeout(() => openResults(round.score), 800);
+}
+
+function abandonRound() {
+  round.abandon();
+  cancelAnimationFrame(roundTimerId);
+  els.countdown.hidden = true;
+  resetRoundPanel();
+  announce("Round stopped.");
+}
+
+function resetRoundPanel() {
+  setRoundControls(false);
+  els.repsLabel.textContent = "Reps";
+  els.repsBest.hidden = false;
+  els.roundTimer.hidden = true;
+  els.reps.textContent = score.reps;
+}
+
+// country picker: options built with textContent, sorted by name in the player's language
+(function fillCountries() {
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "No flag";
+  const opts = COUNTRIES.map((c) => ({ c, name: countryName(c) })).sort((a, b) => a.name.localeCompare(b.name));
+  els.resultsCountry.replaceChildren(
+    none,
+    ...opts.map(({ c, name }) => {
+      const o = document.createElement("option");
+      o.value = c;
+      o.textContent = name;
+      return o;
+    }),
+  );
+})();
+
+let posted = false;
+let posting = false; // a post in flight: ignore repeat submits (double click, Enter + click)
+function openResults(n) {
+  posted = false;
+  posting = false;
+  els.resultsScore.textContent = n;
+  els.resultsUnit.textContent = n === 1 ? "huss" : "hisses";
+  els.resultsNote.textContent = "";
+  els.resultsNote.classList.remove("is-good");
+  els.resultsHint.textContent = "";
+  els.resultsName.removeAttribute("aria-invalid");
+  els.resultsName.value = savedName();
+  els.resultsCountry.value = checkCountry(savedCountry()).country ?? "";
+  els.resultsPost.disabled = false;
+  els.resultsPost.textContent = "Post score";
+  els.results.showModal();
+  (els.resultsName.value ? els.resultsPost : els.resultsName).focus();
+}
+
+els.resultsName.addEventListener("input", () => {
+  els.resultsHint.textContent = "";
+  els.resultsName.removeAttribute("aria-invalid");
+});
+
+els.resultsForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (posted || posting) return;
+  els.resultsHint.textContent = "";
+  const name = checkName(els.resultsName.value);
+  if (!name.ok) {
+    els.resultsHint.textContent = NAME_HINTS[name.reason];
+    els.resultsName.setAttribute("aria-invalid", "true");
+    els.resultsName.focus();
+    return;
+  }
+  const country = checkCountry(els.resultsCountry.value).country;
+  saveName(name.name);
+  saveCountry(country ?? "");
+  els.resultsName.value = name.name;
+
+  posting = true;
+  els.resultsPost.disabled = true;
+  els.resultsPost.textContent = "Posting…";
+  const ticket = await ticketPromise;
+  if (!ticket) {
+    posting = false;
+    showPostError("This round can't be posted because the leaderboard couldn't be reached. Play another round to try again.");
+    return;
+  }
+  const res = await postScore({ ticket, playerId: playerId(), name: name.name, country, score: round.score });
+  posting = false;
+  if (res.ok) {
+    posted = true;
+    els.resultsPost.textContent = "Posted";
+    els.resultsNote.textContent = res.rank ? `Posted · you're #${res.rank} all time${res.best > round.score ? ` (best ${res.best})` : ""}` : "Posted";
+    els.resultsNote.classList.add("is-good");
+    announce(els.resultsNote.textContent);
+    refreshBoard();
+    return;
+  }
+  const messages = {
+    bad_name: NAME_HINTS[res.reason] ?? NAME_HINTS.blocked,
+    bad_country: "Pick a country from the list, or No flag.",
+    bad_ticket: "This round can't be posted. Play another round to get on the board.",
+    slow_down: "Too many tries. Wait a minute and post again.",
+    offline: "Couldn't reach the board. Your score is still here, so try Post again.",
+  };
+  showPostError(messages[res.error] ?? "Something went wrong posting. Try again in a moment.", res.error === "offline" || res.error === "slow_down" || res.error === "bad_name" || res.error === "bad_country");
+});
+
+function showPostError(msg, canRetry = false) {
+  els.resultsHint.textContent = msg;
+  els.resultsPost.textContent = "Post score";
+  els.resultsPost.disabled = !canRetry;
+}
+
+els.startRound.addEventListener("click", beginRound);
+els.resultsAgain.addEventListener("click", () => {
+  els.results.close();
+  beginRound();
+});
+els.resultsPhoto.addEventListener("click", () => {
+  els.results.close();
+  takePhoto();
+});
+els.resultsClose.addEventListener("click", () => els.results.close());
+els.results.addEventListener("click", (e) => {
+  if (e.target === els.results) els.results.close();
+});
+
+// leaderboard: on load, after posting, and every minute while the tab is visible
+const boardEls = { list: els.boardList, me: els.boardMe, status: els.boardStatus };
+let boardBusy = false;
+async function refreshBoard() {
+  if (boardBusy) return;
+  boardBusy = true;
+  renderBoard(boardEls, await getBoard(playerId()));
+  boardBusy = false;
+}
+refreshBoard();
+setInterval(() => {
+  if (!document.hidden) refreshBoard();
+}, 60000);

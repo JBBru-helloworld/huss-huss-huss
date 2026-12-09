@@ -341,6 +341,82 @@ input[type="range"] {
   margin: 0;
 }
 
+/* ---------- round timer ---------- */
+
+.round-timer { margin-top: 10px; }
+.round-left { margin: 0 0 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.round-left.is-low { color: var(--party-pink); }
+.round-bar { height: 8px; border-radius: 999px; background: var(--lamp-faint); overflow: hidden; }
+.round-bar span { display: block; height: 100%; width: 100%; background: var(--sodium); border-radius: inherit; transform-origin: left; }
+.btn-round { justify-self: stretch; font-size: var(--t-16); padding: 12px 22px; }
+
+/* ---------- leaderboard ---------- */
+
+.board { padding-top: 24px; border-top: 1px solid var(--lamp-faint); }
+.board-title { margin: 0; font-size: var(--t-16); font-weight: 600; }
+.board-sub { margin: 2px 0 12px; font-size: var(--t-14); color: var(--lamp-dim); }
+.board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.board-row {
+  display: grid;
+  grid-template-columns: 1.6em 24px 1fr auto; /* the flag column is kept even when empty, so names line up */
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  font-size: var(--t-14);
+}
+.board-row:nth-child(-n + 3) .board-rank { color: var(--sodium); }
+.board-row.is-me { background: rgb(255 166 43 / 0.16); box-shadow: inset 2px 0 0 var(--sodium); }
+.board-rank { font-weight: 600; color: var(--lamp-dim); font-variant-numeric: tabular-nums; }
+.board-name { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-score { font-family: var(--display); color: var(--lamp); font-variant-numeric: tabular-nums; }
+.board-status, .board-me { margin: 8px 0 0; font-size: var(--t-14); color: var(--lamp-dim); }
+.board-me { color: var(--lamp); font-weight: 600; }
+
+/* flags wave gently, like they're on a pole outside a party */
+.flag {
+  display: block;
+  width: 24px;
+  height: 18px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
+  transform-origin: left center;
+  animation: wave 2.4s ease-in-out infinite;
+}
+.board-row:nth-child(2n) .flag { animation-delay: -0.8s; }
+.board-row:nth-child(3n) .flag { animation-delay: -1.6s; }
+@keyframes wave {
+  0%, 100% { transform: perspective(60px) rotateY(0deg) skewY(0deg); }
+  25% { transform: perspective(60px) rotateY(-14deg) skewY(-3deg); }
+  75% { transform: perspective(60px) rotateY(10deg) skewY(2deg); }
+}
+
+/* ---------- results card ---------- */
+
+.results { width: min(92vw, 520px); }
+.results-score { margin: 0; font-family: var(--display); font-size: var(--t-50); line-height: 1; color: var(--sodium); }
+.results-unit { font-size: var(--t-28); color: var(--lamp); }
+.results-note { margin: 8px 0 0; color: var(--lamp-dim); min-height: 1.55em; }
+.results-note.is-good { color: var(--lamp); font-weight: 600; }
+.results-form { margin-top: 14px; }
+.results-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field { display: grid; gap: 6px; font-size: var(--t-14); font-weight: 600; }
+.field input, .field select {
+  font: inherit;
+  font-weight: 400;
+  font-size: var(--t-16);
+  color: var(--lamp);
+  background: #1b1840;
+  border: 1px solid rgb(255 243 217 / 0.2);
+  border-radius: 4px;
+  padding: 10px 12px;
+  width: 100%;
+}
+.field input[aria-invalid="true"] { border-color: var(--party-pink); }
+.results-hint { margin: 8px 0 0; min-height: 1.4em; font-size: var(--t-14); color: var(--party-pink); }
+.results-privacy { margin: 4px 0 0; font-size: var(--t-14); color: var(--lamp-dim); }
+@media (max-width: 520px) { .results-fields { grid-template-columns: 1fr; } }
+
 /* ---------- buttons ---------- */
 
 .btn {
@@ -436,17 +512,13 @@ input[type="range"] {
   .window-wrap { width: min(100%, calc(70dvh * 4 / 5)); justify-self: center; }
   .stage { justify-content: stretch; }
   .sill { margin: 0 -8px; }
-  .panel {
-    grid-template-columns: auto 1fr;
-    align-items: end;
-    gap: 18px 24px;
-  }
-  .panel .control, .panel .howto { grid-column: 1 / -1; }
-  .panel .btn-quiet { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; }
+  .panel { grid-template-columns: 1fr; gap: 18px; }
+  .panel .btn-quiet { justify-self: stretch; }
   .town { height: 40vh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .flag { animation: none; }
   .countdown.tick { animation: none; }
   .flash.go { animation: flash 200ms linear; }
   .photo[open] { animation: none; }
