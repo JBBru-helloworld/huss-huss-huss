@@ -77,6 +77,15 @@ for (const c of ["../../x", "zz", "<b>", 5]) {
   check("oversized body refused", r.status === 400 || r.status === 413, `${r.status} ${r.text}`);
 }
 {
+  // a streamed (chunked) body has no content-length: refused before anything is read
+  const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(JSON.stringify({ playerId: uuid() }))); c.close(); } });
+  const res = await fetch(BASE + "/api/round", {
+    method: "POST", body: stream, duplex: "half",
+    headers: { "content-type": "application/json", origin: ORIGIN, "cf-connecting-ip": ip() },
+  });
+  check("body without a length is refused", res.status === 411, String(res.status));
+}
+{
   const r = await call("/api/score", { raw: "{not json" });
   check("broken JSON refused", r.status === 400, `${r.status} ${r.text}`);
 }
@@ -108,7 +117,7 @@ const wait = 34000 - (Date.now() - roundsStartedAt);
 if (wait > 0) { console.log(`…waiting ${Math.ceil(wait / 1000)} s for the round to finish`); await sleep(wait); }
 
 {
-  const stolen = await call("/api/score", { body: { ticket: t1, playerId: uuid(), name: "Thief", score: 99 }, client: aliceIp });
+  const stolen = await call("/api/score", { body: { ticket: t1, playerId: uuid(), name: "Thief", score: 99 } }); // another person
   check("someone else's ticket refused", stolen.status === 422, `${stolen.status} ${stolen.text}`);
   const r = await call("/api/score", { body: { ticket: t1, playerId: alice, name: "Tester", country: "GB", score: 42 }, client: aliceIp });
   check("valid score accepted", r.status === 200 && r.json?.best === 42 && r.json?.rank >= 1, `${r.status} ${r.text}`);

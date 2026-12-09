@@ -48,10 +48,15 @@ export async function top10(db) {
   return results.map((r, i) => ({ rank: i + 1, name: r.name, country: r.country, score: r.score }));
 }
 
+export async function countRoundsSince(db, since) {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM rounds WHERE started_at >= ?1").bind(since).first();
+  return row.n;
+}
+
 /** Small, bounded cleanup of old tickets so the table never grows. */
 export async function pruneRounds(db, now) {
   await db
-    .prepare("DELETE FROM rounds WHERE id IN (SELECT id FROM rounds WHERE started_at < ?1 LIMIT 100)")
+    .prepare("DELETE FROM rounds WHERE id IN (SELECT id FROM rounds WHERE started_at < ?1 LIMIT 25)")
     .bind(now - DAY_MS)
     .run();
 }

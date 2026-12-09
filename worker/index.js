@@ -3,13 +3,18 @@
 import { checkName } from "../public/src/names.js";
 import { checkCountry } from "../public/src/countries.js";
 import { signTicket, verifyTicket, newRoundId } from "./tickets.js";
-import { createRound, useRound, upsertBest, rankOf, top10, pruneRounds } from "./db.js";
+import { createRound, useRound, upsertBest, rankOf, top10, pruneRounds, countRoundsSince } from "./db.js";
+import { rateKeySource } from "./ratekey.js";
 
 const MAX_BODY = 1024;
 const MAX_SCORE = 150;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BOARD_CACHE_KEY = "https://huss-board.internal/top10";
 const BOARD_TTL_S = 15;
+// Global safety valve: far above real play, well below the D1 free plan's daily write allowance
+// (each round costs ~2 rows written), so no flood can take the board down for the day.
+const DEFAULT_ROUND_CAP_PER_HOUR = 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 class HttpError extends Error {
   constructor(status, error, reason) {
@@ -31,10 +36,10 @@ function json(status, body, cache = "no-store") {
   });
 }
 
-/** Rate-limit key: a hash of the client IP, kept in memory for this request only. */
+/** Rate-limit key: a hash of the client IP (IPv6: its /64), kept in memory for this request only. */
 async function clientKey(request) {
-  const ip = request.headers.get("cf-connecting-ip") ?? "local";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const source = rateKeySource(request.headers.get("cf-connecting-ip"));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -54,7 +59,10 @@ async function readJson(request) {
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
     throw new HttpError(400, "bad_request");
   }
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) throw new HttpError(413, "too_large");
+  // Require a declared length so an endless streamed body is refused before anything is read.
+  const declared = request.headers.get("content-length");
+  if (declared === null) throw new HttpError(411, "length_required");
+  if (!/^\d+$/.test(declared) || Number(declared) > MAX_BODY) throw new HttpError(413, "too_large");
   const text = await request.text();
   if (text.length > MAX_BODY) throw new HttpError(413, "too_large");
   let body;
@@ -77,6 +85,8 @@ async function handleRound(request, env) {
   await limit(env.ROUND_LIMIT, request);
   const playerId = playerIdOf(body.playerId);
   const now = Date.now();
+  const cap = Number(env.ROUND_CAP_PER_HOUR) || DEFAULT_ROUND_CAP_PER_HOUR;
+  if ((await countRoundsSince(env.DB, now - HOUR_MS)) >= cap) throw new HttpError(503, "busy");
   const id = newRoundId();
   await pruneRounds(env.DB, now);
   await createRound(env.DB, id, playerId, now);

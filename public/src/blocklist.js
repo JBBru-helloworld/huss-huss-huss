@@ -7,16 +7,23 @@
 export const BLOCKED = [
   // profanity
   "fuck", "fuk", "fck", "shit", "sh1t", "bitch", "biatch", "cunt", "twat", "wank", "bollock",
-  "dick", "pussy", "penis", "vagina", "boob", "tits", "titty", "dildo", "porn", "pr0n",
-  "jizz", "spunk", "asshole", "bastard", "slut", "whore", "skank", "milf", "rapist", "pedo", "paedo", "nonce", "incest", "horny", "nude",
+  "dickhead", "pussy", "penis", "vagina", "boob", "tits", "titty", "dildo", "porn", "pr0n",
+  "jizz", "spunk", "asshole", "bastard", "slut", "whore", "skank", "milf", "pedophile", "paedophile", "nonce", "incest", "horny", "nude",
   "naked", "blowjob", "handjob", "orgasm", "erection", "boner", "bukkake", "hentai",
   // slurs and hate
-  "nigg", "nigga", "niga", "negro", "chink", "gook", "wetback", "kike", "paki",
-  "raghead", "towelhead", "beaner", "gypsy", "tranny", "faggot", "fag", "dyke", "retard",
-  "spaz", "nazi", "hitler", "heil", "kkk", "isis", "jihad", "genocide", "holocaust",
+  "nigg", "nigga", "niga", "negro", "chink", "gook", "wetback", "kike",
+  "raghead", "towelhead", "beaner", "gypsy", "tranny", "faggot", "retard",
+  "spaz", "hitler", "kkk", "jihad", "genocide", "holocaust",
   // self-harm and violence
-  "kys", "killyourself", "suicide", "terrorist", "shooter",
+  "killyourself", "suicide", "terrorist",
 ];
+
+// Short or ambiguous words that hide inside ordinary names ("Pakistan", "Lucky Star", "Sheila",
+// "Nazir", "Therapist", "Torpedo"): blocked only as a whole word of the name.
+export const BLOCKED_WORDS = ["kys", "paki", "pakis", "nazi", "nazis", "heil", "pedo", "paedo", "rapist", "isis", "fag", "fags"];
 
 // Names nobody may take: the owner and anything that looks official.
 export const RESERVED = ["jbbru", "admin", "administrator", "moderator", "mod", "huss", "official", "system"];
+
+// The owner's handle can't appear anywhere in a name ("jbbru fan", "real jbbru", "J B B R U").
+export const RESERVED_ANYWHERE = ["jbbru"];

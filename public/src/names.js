@@ -1,5 +1,5 @@
 // Nickname rules shared by the browser (instant hints) and the Worker (the real check).
-import { BLOCKED, RESERVED } from "./blocklist.js";
+import { BLOCKED, BLOCKED_WORDS, RESERVED, RESERVED_ANYWHERE } from "./blocklist.js";
 
 const ALLOWED = /^[A-Za-z0-9 _.-]+$/;
 const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", "@": "a", $: "s" };
@@ -31,7 +31,9 @@ export function checkName(raw) {
   if (!ALLOWED.test(name)) return { ok: false, reason: "chars" };
   if (name.length > 16) return { ok: false, reason: "long" };
   const norm = normaliseForFilter(name);
-  if (RESERVED.includes(norm)) return { ok: false, reason: "reserved" };
+  if (RESERVED.includes(norm) || RESERVED_ANYWHERE.some((w) => norm.includes(w))) return { ok: false, reason: "reserved" };
   if (BLOCKED.some((w) => norm.includes(normaliseForFilter(w)))) return { ok: false, reason: "blocked" };
+  const words = name.split(/[ _.-]+/).map(normaliseForFilter);
+  if (words.some((w) => BLOCKED_WORDS.includes(w))) return { ok: false, reason: "blocked" };
   return { ok: true, name };
 }

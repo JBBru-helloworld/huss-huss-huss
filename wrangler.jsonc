@@ -24,8 +24,8 @@
   ],
   // Per-visitor limits. The key is a hash of the client IP, used in memory only and never stored.
   "ratelimits": [
-    { "name": "ROUND_LIMIT", "namespace_id": "2101", "simple": { "limit": 10, "period": 60 } },
-    { "name": "SCORE_LIMIT", "namespace_id": "2102", "simple": { "limit": 6, "period": 60 } },
+    { "name": "ROUND_LIMIT", "namespace_id": "2101", "simple": { "limit": 4, "period": 60 } },
+    { "name": "SCORE_LIMIT", "namespace_id": "2102", "simple": { "limit": 3, "period": 60 } },
     { "name": "BOARD_LIMIT", "namespace_id": "2103", "simple": { "limit": 60, "period": 60 } }
   ]
   // Secret (not in this file): TICKET_SECRET, set with `wrangler secret put TICKET_SECRET`.

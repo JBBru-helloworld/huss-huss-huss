@@ -41,7 +41,17 @@ test("every rejection reason has a user-facing hint", () => {
 });
 
 test("ordinary names that merely contain a short rude word still pass", () => {
-  for (const n of ["Cucumber", "Arsenal fan", "Peacock", "Grape", "Shoes", "Essex", "Analyst", "Raccoon", "Spicy", "Hancock", "Cocktail"]) {
+  for (const n of ["Cucumber", "Arsenal fan", "Peacock", "Grape", "Shoes", "Essex", "Analyst", "Raccoon", "Spicy", "Hancock", "Cocktail",
+    "Pakistan", "Lucky Star", "Ricky Smith", "Nicky5", "Skyscraper", "Sheila", "Nazir", "Therapist", "Torpedo", "Crisis", "Louis Isaac",
+    "Van Dyke", "Sharpshooter", "Dickson"]) {
     assert.equal(checkName(n).ok, true, n);
   }
+});
+
+test("short slurs and abuse are still caught as whole words", () => {
+  for (const n of ["kys", "Nazi", "paki", "heil", "pedo bear", "isis", "rapist", "dickhead", "Nazi_4life"]) assert.equal(reason(n), "blocked", n);
+});
+
+test("nobody can pass themselves off as the owner", () => {
+  for (const n of ["jbbru1", "jbbru fan", "real jbbru", "jbbru_official1", "J B B R U"]) assert.equal(reason(n), "reserved", n);
 });
