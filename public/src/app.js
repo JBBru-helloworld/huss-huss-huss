@@ -60,6 +60,9 @@ const els = {
   boardList: $("board-list"),
   boardStatus: $("board-status"),
   boardMe: $("board-me"),
+  boardMore: $("board-more"),
+  boardNear: $("board-near"),
+  boardNearList: $("board-near-list"),
 };
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -643,14 +646,24 @@ els.postLast.addEventListener("click", () => {
 });
 
 // leaderboard: on load, after posting, and every minute while the tab is visible
-const boardEls = { list: els.boardList, me: els.boardMe, status: els.boardStatus };
+const boardEls = { list: els.boardList, me: els.boardMe, status: els.boardStatus, more: els.boardMore, near: els.boardNear, nearList: els.boardNearList };
 let boardBusy = false;
+let boardData = null; // the last board that loaded, so Show more redraws without a new request
+let boardExpanded = false;
 async function refreshBoard() {
   if (boardBusy) return;
   boardBusy = true;
-  renderBoard(boardEls, await getBoard(playerId()));
+  const data = await getBoard(playerId());
+  if (data) boardData = data;
+  renderBoard(boardEls, data, { expanded: boardExpanded });
   boardBusy = false;
 }
+els.boardMore.addEventListener("click", () => {
+  if (!boardData) return;
+  boardExpanded = !boardExpanded;
+  renderBoard(boardEls, boardData, { expanded: boardExpanded });
+  if (!boardExpanded) els.boardList.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+});
 refreshBoard();
 setInterval(() => {
   if (!document.hidden) refreshBoard();

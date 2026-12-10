@@ -370,7 +370,7 @@ input[type="range"] {
 .board-title { margin: 0; font-size: var(--t-16); font-weight: 600; }
 .board-sub { margin: 0; font-size: var(--t-14); color: var(--lamp-dim); }
 /* two columns of five on wide screens, so the whole top 10 fits without scrolling */
-.board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px 24px; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(5, auto); }
+.board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px 24px; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 5), auto); }
 .board-row {
   display: grid;
   grid-template-columns: 1.6em 24px 1fr auto; /* the flag column is kept even when empty, so names line up */
@@ -387,6 +387,14 @@ input[type="range"] {
 .board-score { font-family: var(--display); color: var(--lamp); font-variant-numeric: tabular-nums; }
 .board-status, .board-me { margin: 8px 0 0; font-size: var(--t-14); color: var(--lamp-dim); }
 .board-me { color: var(--lamp); font-weight: 600; }
+/* Near you: your neighbours when you're below the list, in one column lined up with the list's first */
+.board-near { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgb(255 243 217 / 0.18); }
+.board-near[hidden] { display: none; }
+.board-near-title { margin: 0 0 4px; padding: 0 8px; font-size: var(--t-14); font-weight: 600; color: var(--lamp-dim); }
+.board-near .board-list { grid-template-columns: minmax(0, calc(50% - 12px)); grid-auto-flow: row; grid-template-rows: none; }
+.board-near .board-row:nth-child(-n + 3) .board-rank { color: var(--lamp-dim); } /* gold is for the real top 3 */
+.board-more { margin-top: 12px; }
+.board-more[hidden] { display: none; }
 
 /* flags wave gently, like they're on a pole outside a party */
 .flag {
@@ -573,6 +581,8 @@ input[type="range"] {
   .window { aspect-ratio: 4 / 5; }
   .window-wrap { width: min(100%, calc(70dvh * 4 / 5)); justify-self: center; }
   .board-list { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
+  .board-near .board-list { grid-template-columns: 1fr; }
+  .board-more { width: 100%; }
   .stage { justify-content: stretch; }
   .sill { margin: 0 -8px; }
   .panel { grid-template-columns: 1fr; gap: 18px; }

@@ -41,11 +41,42 @@ export async function rankOf(db, playerId) {
   return { rank: ahead.n + 1, name: me.name, country: me.country, score: me.score };
 }
 
-export async function top10(db) {
+export async function top(db, n) {
   const { results } = await db
-    .prepare("SELECT name, country, score FROM scores ORDER BY score DESC, updated_at ASC LIMIT 10")
+    .prepare("SELECT name, country, score FROM scores ORDER BY score DESC, updated_at ASC LIMIT ?1")
+    .bind(n)
     .all();
   return results.map((r, i) => ({ rank: i + 1, name: r.name, country: r.country, score: r.score }));
+}
+
+/**
+ * A player and the `reach` entries either side of them, in board order. Both sides walk the
+ * scores_rank index from the player's own position, so it costs a few rows however far down they are.
+ * @param {{rank:number}} me the player's rank, from rankOf
+ */
+export async function neighbours(db, playerId, me, reach = 2) {
+  const row = await db.prepare("SELECT name, country, score, updated_at FROM scores WHERE player_id = ?1").bind(playerId).first();
+  if (!row) return null;
+  const above = await db
+    .prepare(
+      `SELECT name, country, score FROM scores WHERE score > ?1 OR (score = ?1 AND updated_at < ?2)
+       ORDER BY score ASC, updated_at DESC LIMIT ?3`,
+    )
+    .bind(row.score, row.updated_at, reach)
+    .all();
+  const below = await db
+    .prepare(
+      `SELECT name, country, score FROM scores WHERE score < ?1 OR (score = ?1 AND updated_at > ?2)
+       ORDER BY score DESC, updated_at ASC LIMIT ?3`,
+    )
+    .bind(row.score, row.updated_at, reach)
+    .all();
+  const entry = (r, rank) => ({ rank, name: r.name, country: r.country, score: r.score });
+  return [
+    ...above.results.reverse().map((r, i, a) => entry(r, me.rank - a.length + i)),
+    entry(row, me.rank),
+    ...below.results.map((r, i) => entry(r, me.rank + 1 + i)),
+  ];
 }
 
 export async function countRoundsSince(db, since) {

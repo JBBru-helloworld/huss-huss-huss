@@ -3,13 +3,14 @@
 import { checkName } from "../public/src/names.js";
 import { checkCountry } from "../public/src/countries.js";
 import { signTicket, verifyTicket, newRoundId } from "./tickets.js";
-import { createRound, useRound, upsertBest, rankOf, top10, pruneRounds, countRoundsSince } from "./db.js";
+import { createRound, useRound, upsertBest, rankOf, top, neighbours, pruneRounds, countRoundsSince } from "./db.js";
 import { rateKeySource } from "./ratekey.js";
 
 const MAX_BODY = 1024;
 const MAX_SCORE = 150;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const BOARD_CACHE_KEY = "https://huss-board.internal/top10";
+const BOARD_SIZE = 50;
+const BOARD_CACHE_KEY = "https://huss-board.internal/top50";
 const BOARD_TTL_S = 15;
 // Global safety valve: far above real play, well below the D1 free plan's daily write allowance
 // (each round costs ~2 rows written), so no flood can take the board down for the day.
@@ -121,18 +122,23 @@ async function handleBoard(request, env) {
   await limit(env.BOARD_LIMIT, request);
   const me = new URL(request.url).searchParams.get("me");
 
-  let top;
+  let board;
   const cached = await caches.default.match(BOARD_CACHE_KEY).catch(() => null);
-  if (cached) top = await cached.json();
+  if (cached) board = await cached.json();
   else {
-    top = await top10(env.DB);
-    const res = new Response(JSON.stringify(top), { headers: { "cache-control": `public, max-age=${BOARD_TTL_S}` } });
+    board = await top(env.DB, BOARD_SIZE);
+    const res = new Response(JSON.stringify(board), { headers: { "cache-control": `public, max-age=${BOARD_TTL_S}` } });
     await caches.default.put(BOARD_CACHE_KEY, res).catch(() => {});
   }
 
   let mine = null;
-  if (me && UUID_V4.test(me)) mine = await rankOf(env.DB, me.toLowerCase());
-  return json(200, { top, me: mine });
+  let near = null;
+  if (me && UUID_V4.test(me)) {
+    mine = await rankOf(env.DB, me.toLowerCase());
+    // below everything in the board: send your neighbours too, for the page's Near you rows
+    if (mine && mine.rank > board.length) near = await neighbours(env.DB, me.toLowerCase(), mine);
+  }
+  return json(200, { top: board, me: mine, near });
 }
 
 const ROUTES = {
