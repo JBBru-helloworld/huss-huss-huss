@@ -56,7 +56,7 @@ Add `--local` to either command to target the local dev database. Names that sho
 ## Security notes
 
 - SQL only via prepared statements. Names are limited to `A–Z a–z 0–9 space _ . -` and always rendered as text, and a strict Content-Security-Policy blocks any script that isn't the site's own.
-- Scores need a signed, single-use round ticket from the server, are accepted no sooner than 33 s after the round starts, and are capped at 150. Every endpoint is rate-limited per visitor.
+- Scores need a signed, single-use round ticket from the server, are accepted no sooner than 33 s after the round starts, and are capped at 250 (the most a 30 s round can count: one huss per 120 ms). Every endpoint is rate-limited per visitor.
 - POSTs must come from the site itself (same-origin check). The API never returns player IDs.
 
 ## Tuning

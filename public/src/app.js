@@ -4,7 +4,8 @@ import { createOverlay } from "./overlay.js";
 import { createScore } from "./score.js";
 import { drawSkyline } from "./skyline.js";
 import { composeShot, canShareFiles, sharePhoto, savePhoto, hussLabel } from "./share.js";
-import { blockFlow, createMotionChop } from "./motion.js";
+import { blockFlow, createMotionChop, sameFrame } from "./motion.js";
+import { createHussGate } from "./gate.js";
 import { createRound } from "./round.js";
 import { startRound, postScore, getBoard } from "./api.js";
 import { playerId, savedName, saveName, savedCountry, saveCountry } from "./identity.js";
@@ -196,8 +197,7 @@ const smallCtx = small.getContext("2d", { willReadFrequently: true });
 let prevGray = null;
 let prevFrameT = 0;
 let recentHands = []; // where hands were seen lately: the chopping hand is often invisible mid-chop
-let lastHussT = -Infinity;
-const MIN_HUSS_GAP_MS = 200; // the tracker and motion sensing often both catch the same chop
+const gate = createHussGate(); // the tracker and motion sensing often both catch the same chop
 
 function grabGray() {
   smallCtx.setTransform(-1, 0, 0, 1, FW, 0); // mirror, to match what the user sees
@@ -213,6 +213,12 @@ function loop() {
   const t = performance.now();
   if (els.video.readyState >= 2 && els.video.currentTime !== lastVideoTime) {
     lastVideoTime = els.video.currentTime;
+    const gray = grabGray();
+    if (sameFrame(gray, prevGray)) {
+      // the camera repeated its last picture: nothing moved, and feeding it in would re-arm a chop mid-swing
+      requestAnimationFrame(loop);
+      return;
+    }
     const d0 = performance.now();
     const raw = tracker.detect(els.video, t);
     const detectMs = performance.now() - d0;
@@ -226,7 +232,6 @@ function loop() {
     const fired = detector.update(hands.map((h) => ({ side: h.side, edge: h.edge, ...h.track })), t);
 
     recentHands = recentHands.filter((h) => t - h.t <= 700).concat(hands.map((h) => ({ ...h.track, t })));
-    const gray = grabGray();
     let flow = null;
     let motionFired = false;
     const dt = t - prevFrameT;
@@ -237,15 +242,16 @@ function loop() {
     prevGray = gray;
     prevFrameT = t;
 
+    gate.frame(t);
     if (fired.length) {
       const hand = hands.find((h) => h.side === fired[0].side);
-      huss(t, hand, null);
+      if (gate.accept(t, "tracker", fired[0].x, fired[0].onset)) huss(t, hand, null);
     } else if (motionFired) {
       const m = motion.debug();
       // flash whichever visible hand is nearest the burst, if any
       let near = null;
       for (const h of hands) if (!near || Math.abs(h.track.x - m.cx) < Math.abs(near.track.x - m.cx)) near = h;
-      huss(t, near, { x: m.cx, y: m.cy });
+      if (gate.accept(t, "motion", m.cx, m.onset)) huss(t, near, { x: m.cx, y: m.cy });
     }
 
     overlay.draw(hands, t);
@@ -261,8 +267,6 @@ function loop() {
 }
 
 function huss(t, hand, at) {
-  if (t - lastHussT < MIN_HUSS_GAP_MS) return;
-  lastHussT = t;
   audio.playNext();
   if (round.state === "countdown" || round.state === "running") {
     if (round.addHuss()) {
@@ -425,6 +429,7 @@ document.addEventListener("visibilitychange", () => {
     if (round.state === "countdown" || round.state === "running") abandonRound();
     detector.reset();
     motion.reset();
+    gate.reset();
     prevGray = null;
   } else if (!running) {
     running = true;

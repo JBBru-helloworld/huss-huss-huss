@@ -91,7 +91,7 @@ All responses are JSON with `Cache-Control: no-store` (except the board), and al
 | Endpoint | Request | Checks | Effect |
 |---|---|---|---|
 | `POST /api/round` | `{playerId}` | origin, JSON, playerId is a UUID v4, rate limit 10/min | Creates a `rounds` row. Returns `{ticket}` = `roundId.startedAt.HMAC(roundId,playerId,startedAt)`. Opportunistically deletes rounds older than 24 h (LIMIT 100). |
-| `POST /api/score` | `{ticket, playerId, name, score}` | origin, JSON ≤ 1 KB, rate limit 6/min, HMAC valid (constant-time compare), ticket's playerId matches, **33 s ≤ now − startedAt ≤ 10 min** (a 3 s countdown + 30 s round), score an integer 0–150, name passes the filter, ticket unused (`UPDATE rounds SET used=1 WHERE id=? AND used=0` must change 1 row) | Upserts the best: `INSERT … ON CONFLICT(player_id) DO UPDATE SET score=MAX(score,excluded.score), name=excluded.name, updated_at=…`. Returns `{best, rank}`. |
+| `POST /api/score` | `{ticket, playerId, name, score}` | origin, JSON ≤ 1 KB, rate limit 6/min, HMAC valid (constant-time compare), ticket's playerId matches, **33 s ≤ now − startedAt ≤ 10 min** (a 3 s countdown + 30 s round), score an integer 0–250, name passes the filter, ticket unused (`UPDATE rounds SET used=1 WHERE id=? AND used=0` must change 1 row) | Upserts the best: `INSERT … ON CONFLICT(player_id) DO UPDATE SET score=MAX(score,excluded.score), name=excluded.name, updated_at=…`. Returns `{best, rank}`. |
 | `GET /api/board?me=<playerId>` | none | rate limit 60/min; `me` optional, must be a UUID | Top 10 `{rank,name,score}` (never player IDs) + `{me:{rank,score,name}}`. The top-10 part is cached at the edge for 15 s via the Cache API; `me` is computed per request. |
 
 Any other method or path under `/api/` returns 405/404.
@@ -109,7 +109,7 @@ Any other method or path under `/api/` returns 405/404.
 - **Fake scores (casual)** →
   - a single-use, HMAC-signed ticket bound to the player and the server start time;
   - a minimum elapsed time;
-  - a score cap (150 = 5/s, above any human);
+  - a score cap (250: the client counts at most one huss per 120 ms; was 150 = 5/s before the huss gate);
   - rate limits.
 
   A determined coder can still post a believable fake; Joshua removes it. That residual risk is accepted.

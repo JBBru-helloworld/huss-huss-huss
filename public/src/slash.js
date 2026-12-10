@@ -14,6 +14,7 @@ export const DEFAULTS = {
   lostGraceMs: 600, // a hand missing this briefly (motion blur) keeps its slash in progress
   matchDist: 0.2, // frame-to-frame distance for "same hand"
   minFallMatch: 0.05, // a lost hand that reappears at least this much lower is the same hand, chopping
+  risingTol: 0.02, // a hand this much higher than last frame is rising: no huss on that frame
   blurDropFactor: 1.5, // a hand that vanished (too fast to track) and reappeared needs minDrop × this, no speed check
 };
 
@@ -72,7 +73,15 @@ export function createSlashDetector(config = {}) {
     for (const s of hist) if (s.y < top.y) top = s;
     let chopFrames = 0;
     for (const s of hist) if (s.edge >= cfg.minEdge) chopFrames++;
+    // when this fall began: walk back to the top of this move (stopping where the hand was clearly
+    // lower again: the previous chop), then take the last moment it was still up at that top
+    let i = hist.length - 1;
+    let topY = hist[i].y;
+    while (i > 0 && hist[i - 1].y < topY + 0.02) topY = Math.min(topY, hist[--i].y);
+    let onset = hist[i].t;
+    for (let j = i; j < hist.length; j++) if (hist[j].y <= topY + 0.01) onset = hist[j].t;
     return {
+      onset,
       drop: now.y - top.y,
       dx: Math.abs(now.x - top.x),
       speed: peakDownSpeed(hist),
@@ -91,9 +100,13 @@ export function createSlashDetector(config = {}) {
         const dy = h.y - tr.y;
         const dist = Math.hypot(dx, dy);
         const lost = tr.lastT < prevT;
-        if (dist <= cfg.matchDist) options.push({ di, tr, cost: dist, lost });
-        else if (lost && dy >= cfg.minFallMatch && Math.abs(dx) <= Math.max(cfg.matchDist, 1.2 * dy)) {
-          options.push({ di, tr, cost: 1 + dist, lost }); // missed frames and reappeared lower: the same hand, mid-chop
+        // nearby: the same hand, preferring a track seen recently over a stale duplicate left behind by a fast move
+        if (dist <= cfg.matchDist) options.push({ di, tr, cost: dist + 0.3 * (gap / cfg.lostGraceMs), lost });
+        else if (dy >= cfg.minFallMatch && Math.abs(dx) <= (lost ? Math.max(cfg.matchDist, 1.2 * dy) : cfg.matchDist)) {
+          // much lower than last seen: the same hand, mid-chop. Either it missed frames, or at a low
+          // frame rate a fast chop simply covers that much ground between two frames.
+          // ...preferring the track seen most recently: an older one is likely a stale duplicate
+          options.push({ di, tr, cost: 1 + dist + gap / cfg.lostGraceMs, lost });
         }
       }
     });
@@ -108,10 +121,10 @@ export function createSlashDetector(config = {}) {
     return seen.map((h, di) => {
       const o = byDet.get(di);
       // gapDrop: how far the hand fell while it was invisible
-      if (o) return { tr: o.tr, gapDrop: o.lost ? seen[di].y - o.tr.y : 0 };
+      if (o) return { tr: o.tr, gapDrop: o.lost ? seen[di].y - o.tr.y : 0, lost: o.lost };
       const tr = newTrack();
       tracks.push(tr);
-      return { tr, gapDrop: 0 };
+      return { tr, gapDrop: 0, lost: false };
     });
   }
 
@@ -119,7 +132,8 @@ export function createSlashDetector(config = {}) {
    * @param {{side: string, x: number, y: number, edge?: number}[]} seen hands visible this frame
    *   (edge: edgeScore of the hand; omitted = treated as a chop)
    * @param {number} t timestamp in ms
-   * @returns {{side: string, x: number, y: number}[]} hands whose slash should play a huss
+   * @returns {{side: string, x: number, y: number, onset: number}[]} hands whose slash should play a huss
+   *   (onset: when that fall began)
    */
   function update(seen, t) {
     tracks = tracks.filter((tr) => tr.hist.length === 0 || t - tr.lastT <= cfg.lostGraceMs);
@@ -131,8 +145,10 @@ export function createSlashDetector(config = {}) {
     const out = [];
 
     seen.forEach((h, i) => {
-      const { tr: s, gapDrop } = matched[i];
+      const { tr: s, gapDrop, lost } = matched[i];
       const edge = h.edge ?? 1;
+      // found again higher than it was lost: it rose while unseen, so its history is a finished move, not a fall in progress
+      if (lost && h.y < s.y - cfg.risingTol) s.hist = [];
       s.lastT = t;
       s.x = h.x;
       s.y = h.y;
@@ -159,14 +175,16 @@ export function createSlashDetector(config = {}) {
       // (only when most of the fall happened unseen, so a slow lowering with a dropped frame doesn't count)
       const blurJump = s.hist.some((p) => p.gapDrop >= minDrop) && m.drop >= minDrop * cfg.blurDropFactor;
       const fast = m.speed >= minSpeed || blurJump;
-      if (s.hist.length >= 2 && chop && m.drop >= minDrop && fast && m.drop > m.dx) {
+      // never on the way up: a stale track re-found by a rising hand still holds the old fall in its history
+      const rising = s.hist.length >= 2 && h.y < s.hist[s.hist.length - 2].y - cfg.risingTol;
+      if (s.hist.length >= 2 && chop && m.drop >= minDrop && fast && m.drop > m.dx && !rising) {
         s.armed = false;
         s.fireT = t;
         s.troughY = h.y;
         s.hist = [{ t, x: h.x, y: h.y, edge }];
         if (t - lastHussT > cfg.pairWindowMs) {
           lastHussT = t;
-          out.push({ side: h.side, x: h.x, y: h.y });
+          out.push({ side: h.side, x: h.x, y: h.y, onset: m.onset });
         }
       }
     });

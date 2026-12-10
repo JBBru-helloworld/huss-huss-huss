@@ -59,6 +59,17 @@ export function blockFlow(prev, cur, w, h, { block = 8, search = 12, noise = 6 }
   return out;
 }
 
+/**
+ * True if two grayscale frames are byte-for-byte identical: the camera repeated its last picture.
+ * A real new frame always differs somewhere (sensor noise), so this never skips a live frame. A repeat
+ * must be skipped: it shows no motion, which would re-arm the chop detector mid-chop.
+ */
+export function sameFrame(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export const MOTION_DEFAULTS = {
   minFlowSpeed: 1.0, // frame heights per second, downward, for a block to count
   minBlocks: 4, // blocks moving down together = an arm, not noise
@@ -68,6 +79,7 @@ export const MOTION_DEFAULTS = {
   reachX: 0.35, // the burst must be roughly under/beside that hand
   rearmMs: 350, // one burst = one chop
   newArmJump: 0.25, // a burst that jumps this far sideways is the other arm: a new chop
+  riseGuard: 0.03, // a hand beside the burst that rose this much since the last frame is being raised, not chopping
 };
 
 /** Turns per-frame flow into chop events. update() returns true on the frame a chop starts. */
@@ -78,16 +90,36 @@ export function createMotionChop(config = {}) {
   let fireT = -Infinity;
   let lastCx = null;
   let last = null;
+  let burstStart = null; // when the current run of downward motion began
+
+  /**
+   * A hand the tracker can see moving up, beside the burst: the arm is being raised. At a low frame
+   * rate a fast raise moves further per frame than block flow searches, and the flow can alias downward.
+   */
+  function risingNear(hands, t, cx) {
+    // only the hand nearest the burst: while one arm chops, the other is often on its way up
+    let h = null;
+    for (const c of hands) if (c.t === t && (!h || Math.abs(c.x - cx) < Math.abs(h.x - cx))) h = c;
+    if (!h || Math.abs(h.x - cx) > cfg.reachX) return false;
+    let prevT = -Infinity;
+    for (const c of hands) if (c.t < t && c.t > prevT) prevT = c.t;
+    let before = null;
+    for (const c of hands) if (c.t === prevT && (!before || Math.abs(c.x - h.x) < Math.abs(before.x - h.x))) before = c;
+    return before !== null && before.y - h.y >= cfg.riseGuard;
+  }
 
   function update(blocks, dtMs, t, hands) {
     const minV = (cfg.minFlowSpeed / sensitivity) * (dtMs / 1000); // per-frame displacement
     const down = blocks.filter((b) => b.strength > 0 && b.vy >= minV && b.vy >= cfg.diagRatio * Math.abs(b.vx));
-    last = { blocks: down.length, minBlocks: cfg.minBlocks, armed };
     if (down.length < cfg.minBlocks) {
       armed = true;
       lastCx = null;
+      burstStart = null;
+      last = { blocks: down.length, minBlocks: cfg.minBlocks, armed };
       return false;
     }
+    if (burstStart === null) burstStart = t - dtMs; // the motion happened since the last frame
+    last = { blocks: down.length, minBlocks: cfg.minBlocks, armed, onset: burstStart };
     let sw = 0, cx = 0, cy = 0;
     for (const b of down) {
       sw += b.strength;
@@ -103,11 +135,13 @@ export function createMotionChop(config = {}) {
       (h) => t - h.t <= cfg.handMemoryMs && h.y <= cfg.topZone && Math.abs(cx - h.x) <= cfg.reachX && cy >= h.y - 0.1,
     );
     last = { ...last, cx, cy, fromHand };
-    if (!fromHand) return false;
+    if (!fromHand || risingNear(hands, t, cx)) return false;
 
     if (armed || jump || t - fireT >= cfg.rearmMs) {
       armed = false;
       fireT = t;
+      if (jump) burstStart = t - dtMs; // the other arm's chop begins now
+      last.onset = burstStart;
       return true;
     }
     return false;
@@ -125,6 +159,7 @@ export function createMotionChop(config = {}) {
       armed = true;
       fireT = -Infinity;
       lastCx = null;
+      burstStart = null;
     },
   };
 }
