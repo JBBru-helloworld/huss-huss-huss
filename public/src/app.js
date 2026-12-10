@@ -261,7 +261,7 @@ function huss(t, hand, at) {
   if (t - lastHussT < MIN_HUSS_GAP_MS) return;
   lastHussT = t;
   audio.playNext();
-  if (round.state !== "idle") {
+  if (round.state === "countdown" || round.state === "running") {
     if (round.addHuss()) {
       els.reps.textContent = round.score;
       replay(els.reps, "tick");
@@ -348,6 +348,7 @@ addEventListener("keydown", (e) => {
 // ---------- photo: 3-2-1, flash, preview ----------
 
 let photo = null;
+let photoOfRound = false; // a photo taken from the results card captions the round's score, not free-play reps
 let counting = false;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -381,7 +382,7 @@ async function takePhoto() {
     };
   });
   if (photo) URL.revokeObjectURL(photo.url);
-  photo = await composeShot({ video: els.video, overlay: els.overlay, reps: score.reps, stamps });
+  photo = await composeShot({ video: els.video, overlay: els.overlay, reps: photoOfRound ? round.score : score.reps, stamps });
   els.photoImg.src = photo.url;
   els.photoShare.hidden = !canShareFiles();
   els.photo.showModal();
@@ -396,7 +397,10 @@ function replayClass(el, cls) {
   el.classList.add(cls);
 }
 
-els.share.addEventListener("click", takePhoto);
+els.share.addEventListener("click", () => {
+  photoOfRound = false;
+  takePhoto();
+});
 els.photoRetake.addEventListener("click", takePhoto);
 els.photoClose.addEventListener("click", () => els.photo.close());
 els.photo.addEventListener("click", (e) => {
@@ -621,6 +625,7 @@ els.resultsAgain.addEventListener("click", () => {
 });
 els.resultsPhoto.addEventListener("click", () => {
   els.results.close();
+  photoOfRound = true;
   takePhoto();
 });
 els.resultsClose.addEventListener("click", () => els.results.close());
